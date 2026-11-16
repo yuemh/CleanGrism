@@ -27,12 +27,13 @@ def test_module_hints_name_the_original():
     assert ownership.module_owners(hints, {11: 11, 21: 11}) == {11: 1}
 
 
-def lines_of(cols, snr, deficit=0.0):
+def lines_of(cols, snr, deficit=0.0, consistent=True):
     """One object's lines at the given columns (calibrated S/N snr), own and primarily owned."""
     wave = 31005.0 + 10.0 * np.asarray(cols, float)
     return pd.DataFrame({"id": 5, "line_id": 50 + np.arange(len(cols)), "column": cols, "wavelength_a": wave,
                          "cal_snr": snr, "status": "own", "primary": 5, "pline": 50 + np.arange(len(cols)),
-                         "line_class": "single", "deficit": deficit, "o3_ok": False, "hei_ok": False})
+                         "line_class": "single", "deficit": deficit, "o3_ok": False, "hei_ok": False,
+                         "o3_consistent": consistent})
 
 
 def test_redshift_of_an_oiii_doublet():
@@ -41,6 +42,16 @@ def test_redshift_of_an_oiii_doublet():
     O, ident = redshift.classify_objects(lines_of(cols, [20.0, 7.0]))
     assert O.best_class.iloc[0] == "O3+Hb" and abs(O.z.iloc[0] - z) < 1e-3
     assert set(ident.identity) == {"O3_5008", "O3_4960"}
+
+
+def test_inconsistent_4960_rules_out_oiii():
+    # the 4960 window fails the copy test: neither the doublet nor a single [O III] line is accepted
+    z = 6.0
+    cols = [(w * (1 + z) - 31005.0) / 10.0 for w in (5008.24, 4960.30)]
+    O, _ = redshift.classify_objects(lines_of(cols, [20.0, 7.0], consistent=False))
+    assert O.best_class.iloc[0] != "O3+Hb"
+    assert redshift.classify_objects(lines_of([400.0], [10.0], deficit=1.0, consistent=False))[0].best_class.iloc[0] \
+        == "single"
 
 
 def test_single_line_policy():

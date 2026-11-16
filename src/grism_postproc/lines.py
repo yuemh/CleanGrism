@@ -12,15 +12,26 @@ per-line class and the cleaning's decision at the line (line physics only, no cl
    local constant and slope (lines closer than a line image in one window, a distant line in its own), weighted by
    WHT2D, errors times the anchor template's calibration factor: O3 = [O III] 5008 (anchor) with 4960, and H-beta;
    HeI = He I 10833 (anchor) with Pa-gamma 10941.
+2b. Copy test of the line taken as [O III] 5008: the 4960 line must be a copy of it, 2.98 times fainter, with the
+   same 2D shape. Windows: columns within +-COPY_HALF of the line and of the predicted 4960, on the object's light rows
+   (its line image's row profile >= 10% of its peak, +-1 row), each row's median COPY_BG columns away subtracted,
+   variances from WHT2D rescaled so that pixels off the trace scatter by 1. The window of the line is moved to the
+   4960 window by linear interpolation, with an extra shift of up to COPY_SHIFTS columns, and scaled by a fitted
+   factor; o3_mismatch = (chi2 - dof) / sqrt(2 dof) of the remainder (each pixel's contribution capped at COPY_CAP^2),
+   o3_unexplained = the remainder's excess chi2 / the 4960 window's own excess chi2 (the share of the signal there
+   that is not a copy). o3_testable: both windows lie on the 2D with at least COPY_VALID of their pixels valid.
+   o3_consistent: testable, the 4960 amplitude not above the 5008 amplitude, and not (o3_mismatch >= MISMATCH and
+   o3_unexplained >= UNEXPLAINED).
 3. Line class, in order: neighbour (the cleaning gave the line to a neighbour: decision subtract within +-2 columns
-   on the trace rows); O3+Hb (4960 detected at >= DETECT sigma, fainter than 5008 and within RATIO_SIGMA sigma plus
-   RATIO_SYS of 5008 / 2.98); HeI+Pag (Pa-gamma >= HEI_DETECT sigma and fainter than He I); Ha ([O III] excluded: the
-   predicted 4960 would be detected but is weaker than the agreement range; by elimination); single.
+   on the trace rows); O3+Hb (o3_consistent, and 4960 detected at >= DETECT sigma, fainter than 5008 and within
+   RATIO_SIGMA sigma plus RATIO_SYS of 5008 / 2.98); HeI+Pag (Pa-gamma >= HEI_DETECT sigma and fainter than He I); Ha
+   (o3_testable, and [O III] excluded: the predicted 4960 would be detected but is weaker than the agreement range; by
+   elimination); single.
 4. Object class (objects.parquet, kept for reference; redshift.py gives the final classes): among its lines that are
    not a neighbour's, the first O3+Hb, else HeI+Pag, else the class of its brightest line.
 5. Line table (lines.parquet, one row per selected line, ranked by calibrated S/N within the object): line_id = id x
    10 + rank, the refined column and wavelength, the finder's measures, the ranker's score, class, redshift of the
-   class, the fit S/N values and amplitudes, and ownership = the cleaning's decision name at the line.
+   class, the fit S/N values and amplitudes, the copy test, and ownership = the cleaning's decision name at the line.
 With --negate (and the negated finder run) LINE2D is negated: the classes found measure how often each arises by
 chance. Writes lines.parquet, anchors.parquet (every tested anchor), objects.parquet, passed_cuts.parquet (every
 candidate that passed the cuts and the ranker, with its EW) and errors.csv into a new --output-dir. Run as
@@ -30,13 +41,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+import warnings
 from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from . import config, finder, images
+from . import config, finder, images, scene
 from .instrument import DWAVE_A, TRACE_ROWS, WAVE0_A
 
 GRID = (WAVE0_A, DWAVE_A)   # A: wavelength of column 0 and step, exact (integer columns stay exact)
@@ -48,6 +60,12 @@ HEI_DETECT = 4.0          # sigma: Pa-gamma detected (the pair test passes on 0.
 RATIO_SIGMA = 3.0         # sigma: statistical tolerance of the [O III] 4960 amplitude
 RATIO_SYS = 0.3           # and systematic tolerance, as a share of the predicted 4960 amplitude
 O3_RATIO = 1 / 2.98       # [O III] 4960 / 5008
+COPY_HALF = 8             # columns on each side of 5008 and 4960 compared by the copy test
+COPY_BG = (10, 30)        # columns: inner and outer distance of each row's background (copy test)
+COPY_SHIFTS = np.arange(-1.5, 1.51, 0.25)   # columns: extra shifts of the 5008 window tried by the copy test
+COPY_CAP = 5.0            # sigma: largest contribution of one pixel to o3_mismatch
+COPY_VALID = 0.9          # share of valid pixels both copy-test windows need
+MISMATCH, UNEXPLAINED = 8.0, 0.85   # a 4960 window this different from the 5008 copy rules out [O III]
 SETS = {"O3": ((5008.240, 4960.295), (4862.683,)),           # rest wavelengths (A); lines fitted together are
         "HeI": ((10833.3, 10941.09),)}                          # grouped, anchor first
 SUBTRACT = 1              # cleaning decision code: the light was given to a neighbour
@@ -88,8 +106,51 @@ def fit_set(L, w, T, c, xs):
     return amp, err
 
 
-def line_evidence(d, w, M, share_b, q, decision):
-    """Refined centre, line-set fits and class of one selected line used as an anchor."""
+def o3_copy(dn, var, rows, x5, x4):
+    """Copy test (step 2b) of the window around column x5 against the window around x4 in the image dn (NaN where
+    invalid) with pixel variances var: (testable, o3_mismatch, o3_unexplained, scale, shift)."""
+    ncol = dn.shape[1]
+    c4 = int(round(x4)) + np.arange(-COPY_HALF, COPY_HALF + 1)
+    if c4.min() < 0 or c4.max() >= ncol:
+        return False, np.nan, np.nan, np.nan, np.nan
+
+    def minus_rows(x):
+        """dn minus each row's median of the valid pixels COPY_BG columns from column x."""
+        dist = np.abs(np.arange(ncol) - x)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)                 # rows without valid pixels
+            return dn - np.nanmedian(dn[:, (dist >= COPY_BG[0]) & (dist <= COPY_BG[1])], 1)[:, None]
+    D, L5, VD = minus_rows(x4)[np.ix_(rows, c4)], minus_rows(x5), var[np.ix_(rows, c4)]
+    best = None
+    for shift in COPY_SHIFTS:
+        x = c4 + (x5 - x4) + shift
+        a = np.floor(x).astype(int)
+        f = x - a
+        if a.min() < 0 or a.max() + 1 >= ncol:
+            continue
+        P = (1 - f) * L5[np.ix_(rows, a)] + f * L5[np.ix_(rows, a + 1)]
+        VP = (1 - f) ** 2 * var[np.ix_(rows, a)] + f ** 2 * var[np.ix_(rows, a + 1)]
+        ok = np.isfinite(D) & np.isfinite(P) & np.isfinite(VD) & np.isfinite(VP)
+        if ok.mean() < COPY_VALID:
+            continue
+        d_, p_, vd, vp = D[ok], P[ok], VD[ok], VP[ok]
+        v = vd + vp * O3_RATIO ** 2
+        scale = np.sum(d_ * p_ / v) / np.sum(p_ * p_ / v)
+        res = (d_ - max(scale, 0) * p_) / np.sqrt(vd + max(scale, 0) ** 2 * vp)
+        if best is None or np.sum(res ** 2) < best[0]:
+            best = (float(np.sum(res ** 2)), shift, scale, res, d_ ** 2 / vd)
+    if best is None:
+        return False, np.nan, np.nan, np.nan, np.nan
+    chi2, shift, scale, res, d2 = best
+    dof = res.size - 2
+    power = float(d2.sum() - d2.size)
+    return (True, (float(np.sum(np.minimum(res ** 2, COPY_CAP ** 2))) - dof) / np.sqrt(2 * dof),
+            (chi2 - dof) / power if power > 0 else np.nan, float(scale), float(shift))
+
+
+def line_evidence(d, w, M, share_b, q, decision, copy):
+    """Refined centre, line-set fits, copy test (copy: the image with NaN where invalid, pixel variances, light rows)
+    and class of one selected line used as an anchor."""
     T, c = finder.template(M, share_b, q["shape"], q["fwhm_kms"], finder.STEP_A)
     scale = q["snr"] / q["cal"]
     shifts = np.arange(-1.0, 1.01, 0.1)
@@ -107,10 +168,17 @@ def line_evidence(d, w, M, share_b, q, decision):
         out.update({f"{name}_z": round(z_, 4), **{f"{name}_amp{i}": v for i, v in enumerate(amp)},
                     **{f"{name}_err{i}": v * scale for i, v in enumerate(err)}})
     (o_amp, o_err), (h_amp, h_err) = ev["O3"], ev["HeI"]
+    x4 = column(lam * SETS["O3"][0][1] / SETS["O3"][0][0])           # predicted [O III] 4960 column
+    testable, mismatch, unexplained, copy_scale, copy_shift = o3_copy(*copy, x_a, x4)
+    consistent = bool(testable and not o_amp[1] > o_amp[0]
+                      and not (mismatch >= MISMATCH and unexplained >= UNEXPLAINED))
+    out.update(o3_testable=testable, o3_mismatch=mismatch, o3_unexplained=unexplained, o3_copy_scale=copy_scale,
+               o3_copy_shift=copy_shift, o3_consistent=consistent)
     expect = O3_RATIO * o_amp[0]
     tol = RATIO_SIGMA * np.hypot(o_err[1], O3_RATIO * o_err[0]) + RATIO_SYS * abs(expect)
-    o3_ok = o_amp[1] / o_err[1] >= DETECT and abs(o_amp[1] - expect) <= tol and o_amp[1] < o_amp[0]
-    o3_excluded = expect / o_err[1] >= DETECT and o_amp[1] < expect - tol
+    o3_ok = (consistent and o_amp[1] / o_err[1] >= DETECT and abs(o_amp[1] - expect) <= tol
+             and o_amp[1] < o_amp[0])
+    o3_excluded = testable and expect / o_err[1] >= DETECT and o_amp[1] < expect - tol
     hei_ok = h_amp[1] / h_err[1] >= HEI_DETECT and h_amp[0] > h_amp[1]
     cls = ("neighbour" if decision == SUBTRACT else "O3+Hb" if o3_ok else "HeI+Pag" if hei_ok
            else "Ha" if o3_excluded else "single")
@@ -127,6 +195,9 @@ def classify_object(job):
         share_b = float(np.mean(modules == "B"))
         valid = np.isfinite(L) & np.isfinite(W) & (W > 0) & np.isfinite(S)
         w, d = np.where(valid, W, 0.0), np.where(valid, -L if negate else L, 0.0)
+        var = np.where(valid, scene.pixel_scale(L, W, valid) ** 2 / np.where(valid, W, 1.0), np.inf)
+        light = M.sum(1) >= 0.1 * M.sum(1).max()
+        copy = (np.where(valid, d, np.nan), var, np.flatnonzero(np.convolve(light, np.ones(3), "same") > 0))
         prof = M.sum(1) / M.sum()
         cont = (w * np.where(valid, S - L, 0.0) * prof[:, None]).sum(0) / np.maximum(
             (w * prof[:, None] ** 2).sum(0), 1e-30)
@@ -146,7 +217,8 @@ def classify_object(job):
             with np.load(clean) as z:
                 decision = z["decision"]
         ev = [line_evidence(d, w, M, share_b, q,
-                            int(decision[TRACE_ROWS, max(q["column"] - 2, 0):q["column"] + 3].max())) for q in sel]
+                            int(decision[TRACE_ROWS, max(q["column"] - 2, 0):q["column"] + 3].max()), copy)
+              for q in sel]
         own = [e for e in ev if e["cls"] != "neighbour"]
         found = ([e for name in PRIORITY for e in own if e["cls"] == name] + own + ev)[0]
         keep = ("anchor_column", "anchor_a", "cal", "ew_obs_a", "decision", "O3_z", "HeI_z")
@@ -179,7 +251,8 @@ def line_table(anchors, passed):
         "z_if_o3": lam / SETS["O3"][0][0] - 1, "s5008": snr(0), "s4960": snr(1), "shb": snr(2),
         "ratio_4960_5008": L.O3_amp1 / L.O3_amp0, "s_pag": L.HeI_amp1 / L.HeI_err1,
         "ownership": L.decision.map(DECISION).fillna("own")})
-    for k in ("O3_amp0", "O3_amp1", "O3_amp2", "O3_err0", "O3_err1", "O3_err2", "o3_ok", "hei_ok"):
+    for k in ("O3_amp0", "O3_amp1", "O3_amp2", "O3_err0", "O3_err1", "O3_err2", "o3_ok", "hei_ok", "o3_testable",
+              "o3_mismatch", "o3_unexplained", "o3_copy_scale", "o3_copy_shift", "o3_consistent"):
         out[k] = L[k]
     return out
 

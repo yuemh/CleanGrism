@@ -45,6 +45,11 @@ without identity) and `none` (no line it primarily owns survives).
 - `shb`: forced-fit S/N of H-beta predicted by it
 - `ratio_4960_5008`: forced-fit 4960 / 5008 amplitude ratio
 - `s_pag`: forced-fit S/N of Pa-gamma if the line is He I 10833
+- `o3_testable`: the window of the 4960 line it predicts as [O III] 5008 lies on valid data (copy test possible)
+- `o3_mismatch`: copy test: significance (sigma) of the 4960 window's difference from a scaled copy of this line
+- `o3_unexplained`: copy test: share of the 4960 window's signal that a scaled copy of this line does not explain
+- `o3_consistent`: the line can be [O III] 5008: testable, 4960 not brighter, and not (mismatch >= 8 and unexplained
+  >= 0.85)
 - `pline`: physical line: lines of different objects with the same pline are the same photons
 - `system`: line_id of the brightest line of the line's [O III]+H-beta or He I+Pa-gamma system (else its own)
 - `status`: own (only this object's 2D holds it), ambiguous (several objects' 2D spectra hold it), neighbour (the

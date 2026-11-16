@@ -58,6 +58,30 @@ The run from raw inputs above, with 14 worker processes on an 18-core Apple M5 M
 | catalogue | 2 s | 13 MB |
 | total | 37 min | 2.8 GB |
 
+### Version 0.2: the [O III] copy test
+
+Visual inspection showed objects classed as [O III] emitters whose 4960 line had a different 2D shape or width than
+the 5008 line, or was brighter than it. Version 0.2 requires the 4960 window to be a copy of the 5008 window (Step 3,
+item 7 of [postprocessing.md](postprocessing.md)). Rerun on the same data, it changes the class of 82 of 8,623
+objects and nothing else apart from those objects' line identities (and the status of one line, through its system):
+
+| Reason | Objects that lose an [O III] class |
+|---|---|
+| the 4960 window lies off the data (the 4960 cannot be measured) | 36 |
+| the copy test finds a different shape | 20 |
+| the 4960 is brighter than the 5008 | 11 |
+
+They become `single` (66) or `HeI+Pag` (1); one more O3+Hb object becomes O3-compatible single. In addition, 14
+`Ha` objects become `single`: their "missing 4960" had been measured in a window partly off the data.
+
+Before the thresholds were fixed, the 4960 copy statistic was examined on all 4,597 [O III] classes. The cut was
+set where its exclusions look obvious and where few known emitters fail it, using only the training and development
+fields. In those fields the known emitters classed [O III] at their known line change from 178 to 177 (development)
+and from 608 to 606 (training). Visual inspection of all 67 objects: the off-data and brighter groups are all
+unrelated light or missing data; most shape failures show unrelated light at the 4960 position, but a few are faint
+noise-dominated windows, and in one known emitter (69512, a test field) another source's continuum residual crosses
+the 4960 window while the 4960 line itself matches.
+
 ## 2. Synthetic end-to-end test
 
 `tests/test_pipeline.py` builds a small field in the input format (`tests/synthetic.py`): an [O III] emitter at

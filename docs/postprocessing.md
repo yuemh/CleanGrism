@@ -175,12 +175,26 @@ ranker of Step 3 uses them.
 6. **Forced fits.** Take the line as [O III] 5008 and fit [O III] 4960 and Hβ at their predicted columns together
    with it (same template, free amplitudes, local constant and slope). Take it as He I 10833 and fit Pa-γ 10941 the
    same way.
-   - `o3_ok`: 4960 is detected at ≥ 2σ, is fainter than 5008, and lies within 3σ + 30% of 5008 / 2.98.
+   - `o3_ok`: the copy test below passes, and 4960 is detected at ≥ 2σ, is fainter than 5008, and lies within
+     3σ + 30% of 5008 / 2.98.
    - `hei_ok`: Pa-γ is detected at ≥ 4σ and is fainter than He I.
-7. **Line class**, in this order: neighbour (the cleaning gave this light to a neighbour); O3+Hb (`o3_ok`); HeI+Pag
-   (`hei_ok`); Ha (the predicted 4960 would be detected at ≥ 2σ but is weaker than the allowed range, so the line is
-   not [O III]); single.
-8. **Cleaning decision.** The decision of Step 1 at the line (row 15 ± 2, column ± 2) is attached.
+7. **Copy test.** If the line is [O III] 5008, the 4960 line must be a copy of it: 2.98 times fainter, with the same
+   2D shape and width. The test compares two windows of ±8 columns on the object's light rows (where its F356W
+   profile reaches 10% of its peak, ±1 row): one around the line and one around the predicted 4960. Each row's median
+   10–30 columns away is subtracted first. The line's window is moved onto the 4960 window (with an extra shift of up
+   to ±1.5 columns) and scaled to fit it. Two numbers describe what is left over:
+   - `o3_mismatch`: how significant the leftover is, in σ (χ² of the leftover against its noise, each pixel capped at
+     5σ);
+   - `o3_unexplained`: the share of the 4960 window's signal that the scaled copy does not explain.
+
+   The line can be [O III] 5008 (`o3_consistent`) only when the 4960 window lies on valid data (`o3_testable`: at
+   least 90% valid pixels), the forced-fit 4960 is not brighter than the 5008, and not both `o3_mismatch` ≥ 8 and
+   `o3_unexplained` ≥ 0.85. These thresholds mark obvious differences only. Of 786 known [O III] emitters in the
+   training and development fields, 3 fail: two because their 4960 lies off the data, one by shape.
+8. **Line class**, in this order: neighbour (the cleaning gave this light to a neighbour); O3+Hb (`o3_ok`); HeI+Pag
+   (`hei_ok`); Ha (the 4960 window can be measured, and the predicted 4960 would be detected at ≥ 2σ but is weaker
+   than the allowed range, so the line is not [O III]); single.
+9. **Cleaning decision.** The decision of Step 1 at the line (row 15 ± 2, column ± 2) is attached.
 
 ## 8. Step 4 — Match lines that are the same photons
 
@@ -252,9 +266,9 @@ rarely hold 80% of its signal. Edge and streak are flags only, because a blind c
 2. **Hypotheses.** Each line, taken as each of 21 rest-frame lines, gives a redshift. A hypothesis explains every line
    within 3 columns of one of its predicted lines. A forced detection from Step 3 counts as an explained line: the
    4960 line (`o3_ok`) of an explained 5008, and Pa-γ (`hei_ok`) of an explained He I 10833.
-3. **Physical vetoes.** A hypothesis is rejected when it explains 4960 or Hβ but not 5008; when it explains 5008 whose
-   4960 deficit (item 6) is 3σ or more; or when it explains a pair in the wrong brightness order (5008 must be brighter
-   than 4960, [S III] 9533 than 9071, and He I 10833 than Pa-γ).
+3. **Physical vetoes.** A hypothesis is rejected when it explains 4960 or Hβ but not 5008; when it explains a 5008
+   whose 4960 deficit (item 6) is 3σ or more, or whose 4960 fails the copy test of Step 3; or when it explains a pair
+   in the wrong brightness order (5008 must be brighter than 4960, [S III] 9533 than 9071, and He I 10833 than Pa-γ).
 4. **Solution.** The hypothesis with the most explained lines (at least 2), then the largest summed calibrated S/N.
    The class is the family of the brightest explained line (table below), and the redshift comes from that line. A
    different family that explains the same lines is recorded as `alt_class`.
@@ -264,9 +278,10 @@ rarely hold 80% of its signal. Edge and streak are flags only, because a blind c
    Hα + [S II] pairs occur by chance as often as in the data.
 6. **One line only.** The 4960 deficit is d = ((1 − 0.3) × A₅₀₀₈ / 2.98 − A₄₉₆₀) / σ, where A are the forced-fit
    amplitudes, σ combines their errors, and 0.3 allows for template mismatch.
-   - d < 2: `O3-compatible single`, with the redshift of [O III] 5008;
+   - d < 2 and the line passes the copy test: `O3-compatible single`, with the redshift of [O III] 5008;
    - d ≥ 3: `Ha`, because the line cannot be [O III];
-   - otherwise: `single`, without a redshift.
+   - otherwise: `single`, without a redshift. This includes lines whose 4960 window lies off the data, where d
+     cannot be measured.
 7. **Flags.** `class_ambiguous`: the class rests on an ambiguous line. `bright`: F356W brighter than 22.5 mag with an
    O3 or Hα class (a warning).
 
@@ -291,8 +306,10 @@ Both are written as Parquet, CSV and FITS. Every column is described in [outputs
 
 ## 13. Validation
 
-- **Reproduction.** Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets), every step reproduces the
-  outputs of the research pipeline exactly, down to the final catalogue (11,159 lines, 8,623 objects).
+- **Reproduction.** Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets), version 0.1 reproduced
+  the outputs of the research pipeline exactly, down to the final catalogue (11,159 lines, 8,623 objects). Version
+  0.2 adds the copy test (Step 3, item 7), which changes the class of 82 objects, the identities of their lines and
+  the status of one line.
 - **Choice of rules.** Every rule was fixed before scoring, chosen on development fields with known [O III] emitters
   and blind visual checks; the test fields were scored once at the end. In the test fields (204 known emitters),
   compared with the earlier catalogue without Steps 4–7, the number of emitters whose line is kept by the emitter

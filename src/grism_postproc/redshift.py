@@ -9,14 +9,17 @@
    explained line when it is the doublet partner of an explained line: the 4960 of an explained 5008 (o3_ok), Pa-gamma
    of an explained He I 10833 (hei_ok).
 3. Vetoes (fixed physics): an explained 4960 or H-beta needs 5008 explained; an explained 5008 needs its 4960 deficit
-   below VETO sigma; 5008 brighter than 4960, [S III] 9533 than 9071 and He I 10833 than Pa-gamma (calibrated S/N).
+   below VETO sigma and a 4960 that passes the copy test of lines.py (o3_consistent: measurable, not brighter than
+   5008, and the same 2D shape); 5008 brighter than 4960, [S III] 9533 than 9071 and He I 10833 than Pa-gamma
+   (calibrated S/N).
 4. Solution: the hypothesis that explains the most lines (two or more), then the largest summed calibrated S/N; a
    hypothesis of another family explaining the same lines makes the solution degenerate (alt_class). Class: the
    FAMILY of the brightest explained line, z from that line.
-5. Without a solution, the single-line policy on the brightest line: 4960 deficit below COMPATIBLE sigma ->
-   O3-compatible single (z of [O III] 5008); at least VETO sigma -> Ha (by elimination); else single. Deficit =
-   ((1 - RATIO_SYS) x 5008 / 2.98 - 4960) / statistical error: the 4960 may fall RATIO_SYS short of its expectation for
-   free (bright lines leave template-mismatch residuals).
+5. Without a solution, the single-line policy on the brightest line: 4960 deficit below COMPATIBLE sigma and
+   o3_consistent -> O3-compatible single (z of [O III] 5008); deficit at least VETO sigma -> Ha (by elimination); else
+   single. Deficit = ((1 - RATIO_SYS) x 5008 / 2.98 - 4960) / statistical error: the 4960 may fall RATIO_SYS short of
+   its expectation for free (bright lines leave template-mismatch residuals). The deficit is NaN (so the line is
+   single) when the 4960 window cannot be measured (o3_testable false).
 6. Chance control: the same solver with every line except each object's brightest moved by a factor in CONTROL (forced
    detections not counted). A pair of identities (the two LIST lines of a two-line solution) found in the control more
    than one third as often as in the data needs a third explained line.
@@ -58,9 +61,10 @@ BRIGHTER = (("O3_5008", "O3_4960"), ("S3_9533", "S3_9071"), ("HeI_10833", "Pag")
 
 
 def deficit(a):
-    """4960 deficit (sigma) of each line taken as [O III] 5008, from its forced amplitudes (NaN without data)."""
+    """4960 deficit (sigma) of each line taken as [O III] 5008, from its forced amplitudes (NaN when the 4960 window
+    cannot be measured)."""
     err = np.sqrt(a.O3_err1 ** 2 + (O3_RATIO * a.O3_err0) ** 2)
-    return ((1 - RATIO_SYS) * O3_RATIO * a.O3_amp0 - a.O3_amp1) / err
+    return (((1 - RATIO_SYS) * O3_RATIO * a.O3_amp0 - a.O3_amp1) / err).where(a.o3_testable.astype(bool))
 
 
 def explain(x, z):
@@ -93,7 +97,7 @@ def solve(g, forced, need3):
             e = explain(x, z)
             if ("O3_4960" in e or "Hb" in e) and "O3_5008" not in e:
                 continue
-            if "O3_5008" in e and g.deficit.iloc[e["O3_5008"]] >= VETO:
+            if "O3_5008" in e and (g.deficit.iloc[e["O3_5008"]] >= VETO or not g.o3_consistent.iloc[e["O3_5008"]]):
                 continue
             if any(a in e and b in e and s[e[a]] <= s[e[b]] for a, b in BRIGHTER):
                 continue
@@ -134,7 +138,7 @@ def classify_objects(L, forced=True, need3=(), shift=None):
             idents += [(g.line_id.iloc[k], n, cls) for n, k in e.items()]
             continue
         d = b.deficit
-        cls = ("O3-compatible single" if d < COMPATIBLE else "Ha" if d >= VETO else "single")
+        cls = ("O3-compatible single" if d < COMPATIBLE and b.o3_consistent else "Ha" if d >= VETO else "single")
         z = b.wavelength_a / (LIST["O3_5008"] if cls.startswith("O3") else LIST["Ha"]) - 1
         rows.append(dict(id=t, best_class=cls, z=round(z, 4) if cls != "single" else np.nan, n_explained=1,
                          n_forced=0, alt_class=None, class_line_wavelength_a=b.wavelength_a,

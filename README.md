@@ -62,12 +62,13 @@ column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.
 
 ## Validation and limitations
 
-Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets; 37 minutes with 14 workers), the package
-reproduces the research pipeline's catalogue exactly, step by step ([docs/validation.md](docs/validation.md)). The
-rules were chosen on development fields with known [O III] emitters and blind visual checks; the test fields were
-scored once. Section 14 of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most
-important are that most lines shared by several objects' 2D spectra cannot be assigned from the data (they are
-reported as ambiguous), and that a blind check judged about 28% of the kept lines in development fields to be junk.
+Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets; 37 minutes with 14 workers), version 0.1
+reproduced the research pipeline's catalogue exactly, step by step; version 0.2 adds one rule, the [O III] copy test,
+which changes the class of 82 objects ([docs/validation.md](docs/validation.md)). The rules were chosen on
+development fields with known [O III] emitters and blind visual checks; the test fields were scored once. Section 14
+of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most important are that most lines
+shared by several objects' 2D spectra cannot be assigned from the data (they are reported as ambiguous), and that a
+blind check judged about 28% of the kept lines in development fields to be junk.
 
 ## Repository and data
 
