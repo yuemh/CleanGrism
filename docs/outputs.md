@@ -90,8 +90,9 @@ Columns listed in `[catalogue].copy_columns` follow, copied unchanged from the o
 
 ## Intermediate products
 
-Each stage folder of a run keeps its tables (see [pipeline.md](pipeline.md)): `clean/` (cleaned 2D and decision maps
-per target, features), `calibration/noise.parquet`, `finder/candidates.parquet`, `ranker/scores.parquet`,
-`lines/` (line list, anchors, first classes, candidates that passed the cuts), `identity/pairs.parquet`,
-`ownership/` (lines, fits, owners), `vetoes/lines.parquet`, `redshift/` (objects, lines, control.json). Stages that
-process objects one by one also write `errors.csv`: objects that failed, with the error, while the run went on.
+Each stage folder of a run keeps its tables (see [postprocessing.md](postprocessing.md)): `clean/` (cleaned 2D and
+decision maps per target, features), `calibration/noise.parquet`, `finder/candidates.parquet`,
+`ranker/scores.parquet`, `lines/` (line list, anchors, first classes, candidates that passed the cuts),
+`identity/pairs.parquet`, `ownership/` (lines, fits, owners), `vetoes/lines.parquet`, `redshift/` (objects, lines,
+control.json). Stages that process objects one by one also write `errors.csv`: objects that failed, with the error,
+while the run went on.

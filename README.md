@@ -1,32 +1,23 @@
 # grism_postproc
 
-Post-processing of slitless (NIRCam WFSS) 2D grism spectra, from the extracted 2D spectra, image cutouts and an
-object catalogue to a line catalogue. Every emission line gets an owner, a rest-frame identity and artifact
-vetoes, and every object gets one class and redshift from all its lines.
+Turns NIRCam WFSS 2D grism spectra, image cutouts and an object catalogue into a catalogue of emission lines and
+redshifts. Each line gets an owner (or is marked ambiguous), a rest-frame identity and artifact vetoes; each object
+gets one class and redshift from all its lines.
 
-The pipeline has these stages:
+**Start with [docs/postprocessing.md](docs/postprocessing.md):** it explains every step with its rules and thresholds.
 
-1. **Cleaning** (`clean`). Light in each target's 2D spectrum that is not the target's own is removed: streaks from
-   bright stars, neighbours' emission lines modelled with each neighbour's own detection-band (F356W) image, leftover
-   continuum bands and a smooth background surface. The models come only from the images, never from the grism
-   data. The cleaning's decision map says, for every feature, whether its light was kept or given to a neighbour.
-2. **Line finding** (`calibrate`, `finder`, optional `ranker`, `lines`). Each target's 2D spectrum is scanned with its
-   own line image (its detection-band light), and the candidates are tested against noise, wiggles, continuum bands,
-   data edges and neighbours' lines. The formal S/N is calibrated on random columns of real spectra. An optional
-   TabICL ranker compares the survivors with those of the negated 2D spectra. Each selected line gets forced fits of
-   the [O III] doublet, H-beta and the He I / Pa-gamma pair.
-3. **Ownership and deblending** (`identity`, `ownership`). A bright line of one object also appears in its
-   neighbours' 2D spectra. Two lines are the same photons only when their throughput-corrected fluxes are identical
-   and the other 2D detects the line at the predicted column. Such lines form one physical line. Its claimants are
-   then fitted with their own line images in each other's 2D spectra, which gives a primary owner. A line that
-   several objects' 2D spectra hold is reported as ambiguous, with that primary owner.
-4. **Artifact removal** (`vetoes`). Unresolved hot pixels and lines where a bright continuum starts or ends are
-   vetoed; lines near the data edge and streak-like lines are flagged.
-5. **Redshifts and the final catalogue** (`redshift`, `catalogue`). Each object gets one redshift that explains its
-   lines, from a 21-line list with fixed physical vetoes and a chance control. An object with one line gets the
-   single-line policy. The tables are written as Parquet, CSV and FITS.
+| Step | What it does | Command (`python -m grism_postproc.…`) |
+|---|---|---|
+| 1 | removes the light of other sources from each 2D spectrum | `clean` |
+| 2 | finds line candidates and tests them | `calibrate`, `finder` |
+| 3 | selects the real lines and fits the [O III] and He I partners | `ranker` (optional), `lines` |
+| 4 | matches lines of two objects that are the same photons | `identity` |
+| 5 | decides which object each line belongs to | `ownership` |
+| 6 | vetoes artifacts | `vetoes` |
+| 7 | gives each object one redshift | `redshift` |
+| 8 | writes the line and object tables | `catalogue` |
 
-`python -m grism_postproc.run` runs every stage into one output folder. Each stage is also a command of its own.
+`python -m grism_postproc.run` runs all steps into one output folder.
 
 ## Install
 
@@ -53,7 +44,7 @@ The pipeline reads three kinds of input, described in [docs/inputs.md](docs/inpu
   (inverse variance) and `STATS` (one row per exposure).
 - **Image cutouts**: one FITS file per object with the detection band (`F356W`) and its WCS.
 
-The grid of the 2D spectra (31 x 901 pixels, trace on row 15, 10 A per column from 3.1005 um) and the pixel scales
+The grid of the 2D spectra (31 × 901 pixels, trace on row 15, 10 Å per column from 3.1005 µm) and the pixel scales
 are constants in `src/grism_postproc/instrument.py`.
 
 ## Run
@@ -69,25 +60,14 @@ stage. `--ids ids.csv` (a CSV with column `id`) restricts the run to some target
 only between targets in the list. The final tables are in `runs/first/catalogue/`. Its `README.md` describes every
 column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.
 
-[docs/pipeline.md](docs/pipeline.md) describes each stage: its method, command, inputs, outputs and running time.
-The module docstrings give each method as numbered steps, with its constants at the top of the module.
-
 ## Validation and limitations
 
-[docs/validation.md](docs/validation.md) summarises the checks. Run from the raw inputs on the EIGER and ASPIRE data
-(26,476 targets, 37 minutes with 14 workers), the package reproduces the research pipeline's catalogue exactly, stage
-by stage. The rules were chosen on development fields with known [O III] emitters and blind visual checks, and the
-test fields were scored once.
-Known limitations:
-
-- The reference labels are not truth: [O III] 5008 is very likely real, the 4959 line may be undetected, and some
-  objects are single-line emitters.
-- Most lines that several objects' 2D spectra hold cannot be assigned from the data. They are reported as ambiguous
-  with a primary owner, not forced to one owner.
-- Neighbours far along the dispersion are placed on the catalogue row offset, which can be wrong by 1-3 rows (trace
-  curvature). This was not corrected.
-- The artifact vetoes remove only clear artifacts; a blind check judged about 28% of the kept lines on development
-  fields to be junk (residuals of bright continua, weak features).
+Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets; 37 minutes with 14 workers), the package
+reproduces the research pipeline's catalogue exactly, step by step ([docs/validation.md](docs/validation.md)). The
+rules were chosen on development fields with known [O III] emitters and blind visual checks; the test fields were
+scored once. Section 14 of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most
+important are that most lines shared by several objects' 2D spectra cannot be assigned from the data (they are
+reported as ambiguous), and that a blind check judged about 28% of the kept lines in development fields to be junk.
 
 ## Repository and data
 
@@ -116,7 +96,7 @@ src/grism_postproc/   instrument.py (grid constants), config.py (configuration, 
                       scene.py (neighbours, stamps), streaks.py, bands.py, clean.py, calibrate.py, finder.py,
                       ranker.py, lines.py, identity.py, ownership.py, vetoes.py, redshift.py, catalogue.py, run.py
 config/example.toml   configuration template
-docs/                 inputs, pipeline, outputs, validation
+docs/                 postprocessing (the method), inputs, outputs, validation
 examples/eiger_aspire object-table adapter and configuration of the production run
 tests/                unit tests and a synthetic end-to-end run (pytest)
 AGENTS.md             short instructions for coding agents

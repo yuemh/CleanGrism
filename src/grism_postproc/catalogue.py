@@ -104,7 +104,7 @@ def write(L, O, cfg, out):
         Table.from_pandas(t.assign(**{c: t[c].fillna("").astype(str) for c in text})).write(out / f"{name}.fits")
     text = ["# Line catalogue", "", f"{len(L)} lines ({L.status.value_counts().to_dict()}); {len(O)} objects "
             f"({O.best_class.value_counts().to_dict()}).", "", "Written by grism_postproc.catalogue; see the "
-            "package's docs/pipeline.md for the method.", "", "## lines", ""]
+            "package's docs/postprocessing.md for the method.", "", "## lines", ""]
     text += [f"- `{names.get(k, k)}`: {v}" for k, v in LINE_COLS.items()] + ["", "## objects", ""]
     text += [f"- `{names.get(k, k)}`: {v}" for k, v in OBJECT_COLS.items()]
     text += [f"- `{names.get(k, k)}`: copied from the object table" for k in O.columns if k not in OBJECT_COLS]
