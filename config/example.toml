@@ -1,0 +1,39 @@
+# grism_postproc configuration. Copy this file and edit it; paths are absolute or relative to this file.
+# python -m grism_postproc.run --config my.toml --workers 8 --output-dir runs/first
+
+[paths]
+objects = "objects.parquet"   # object table (Parquet, CSV, FITS or ECSV): every catalogued object of the fields
+data_root = "data"            # the table's 2D spectrum and image cutout paths are relative to this folder
+
+# Column names of your object table for the names the pipeline uses (the defaults are shown; docs/inputs.md).
+[columns]
+id = "object_row"                        # unique non-negative integer
+field = "group_id"                       # neighbours are searched within the same field
+ra = "ra"                                # deg
+dec = "dec"                              # deg
+spectrum_2d = "spectrum_2d_path"         # 2D spectrum FITS (empty when the object has none)
+image = "image_3band_path"               # image cutout FITS with the detection band
+target = "target"                        # true: processed; false: neighbour only
+survey = "dataset"                       # noise calibration group
+mag = "F356W_kron_mag_ab"                # detection-band AB magnitude
+x = "F356W_x"                            # detection mosaic position (pixels)
+y = "F356W_y"
+background = "F356W_local_background"    # local background of the detection band (image units)
+bbox_xmin = "F356W_bbox_xmin"            # detection segment bounding box (mosaic pixels)
+bbox_xmax = "F356W_bbox_xmax"
+bbox_ymin = "F356W_bbox_ymin"
+bbox_ymax = "F356W_bbox_ymax"
+matched = "F356W_matched"                # true when the detection-band measurements exist
+
+[calibrate]
+pool = ""                  # optional boolean column: targets whose 2D spectra calibrate the noise (default: all)
+
+[ranker]                   # used only with run.py --ranker
+fold = ""                  # optional integer column: field fold of each target (< 0: scored only, never context)
+catalogue_features = []    # optional object-table columns added to the ranker's features
+
+[catalogue]
+copy_columns = []          # object-table columns copied unchanged into the final objects table
+
+[output_columns]           # optional renaming of output columns: pipeline name = "output name"
+# status = "line_status"

@@ -1,0 +1,106 @@
+# Validation
+
+Three kinds of check stand behind this package: equivalence with the research pipeline that produced the adopted
+catalogue, a synthetic end-to-end test that runs anywhere, and the scientific checks that chose the rules.
+
+## 1. Equivalence with the research pipeline
+
+Each module was ported from the research code with the same arithmetic (each module docstring names its source, a
+path in the original, unpublished project). The package was run on the EIGER and ASPIRE NIRCam F356W grism data and
+compared with the stored production outputs, column by column. Equality is exact (NaN equals NaN) unless stated.
+
+| Stage | Inputs of the check | Compared with | Result |
+|---|---|---|---|
+| clean | 16 targets covering every decision type and streak models | production cleaning run | 64 arrays bit-identical; feature, band and streak tables equal to 1e-14 (the stored tables went through CSV) |
+| line image | 25 targets | research line-image function | bit-identical |
+| calibrate | full noise pool | production noise samples | same 2,000 objects; 732,000 samples identical |
+| finder | 240 targets; negated 2D of 20 targets | production candidates | 1,828 candidates x 28 columns identical; 106 negated identical |
+| ranker | production candidates, folds, 40 features | production scores | 13,741 scores identical |
+| lines | production candidates, scores and cleaning; all 26,476 targets | production line list | 11,159 lines x 19 columns identical; forced-fit columns equal to the production anchor merge |
+| identity | the lines above | production pairs | 142,684 pairs x 17 columns identical, same row order |
+| ownership | the lines and pairs above, production cleaning features | production refit and step-1 catalogue | 20,213 fits, 2,384 physical-line decisions, and status, primary, margin and claimants of 11,159 lines identical |
+| vetoes | the lines above | production step-3 lines | 11,159 lines x 10 columns identical (88 vetoed) |
+| redshift | the lines above | production classes | 6,801 objects x 11 columns and 11,159 line identities identical |
+| catalogue | the tables above | production catalogue_v2 | 11,159 lines x 23 columns and 8,623 objects x 18 columns identical |
+
+Finally the whole pipeline was run from the raw inputs alone (`python -m grism_postproc.run --ranker --workers 14`
+with the configuration of `examples/eiger_aspire/`, all 26,476 targets, Python 3.14 with pandas 2.3, torch 2.11 and
+tabicl 2.2). Every stage reproduces production: the cleaned 2D spectra of all 26,476 targets (decision, clean, model
+and streak arrays bit-identical; the feature table equal to 8e-13, the precision of production's stored CSV
+round trip), all 732,000 noise samples, all 198,193 candidates and 153,149 negated candidates (28 columns each), all
+13,741 ranker scores, and then the same lines, pairs, fits, owners, vetoes, classes and final tables as in the
+table above. The ranker's TabICL probabilities depend on the thread count of the numerical libraries in the last
+float32 digits: with `VECLIB_MAXIMUM_THREADS=1` (Apple Accelerate) they differ from production by up to 7e-7, which
+changed no selection; with that variable unset they are identical.
+
+The catalogue adds 14 line columns that catalogue_v2 left out (the finder's column, the forced-fit S/N values, the
+cleaning decision, the system and the veto measures). Its two reference-label columns are not produced; such columns
+can be copied from the object table with `[catalogue].copy_columns`.
+
+The comparison scripts read the production outputs, which exist only in the original project, so they are not part
+of this repository.
+
+### Running time
+
+The run from raw inputs above, with 14 worker processes on an 18-core Apple M5 Max:
+
+| Stage | Time | Output size |
+|---|---|---|
+| clean | 18.3 min | 2.6 GB (cleaned 2D of every target) |
+| calibrate | 15 s | 6 MB |
+| finder, finder --negate | 3.2 min, 2.8 min | 73 MB, 56 MB |
+| ranker | 6.7 min (one process) | 0.2 MB |
+| lines | 34 s | 5 MB |
+| identity | 2.3 min | 7 MB |
+| ownership | 75 s | 3 MB |
+| vetoes | 54 s | 2 MB |
+| redshift | 36 s | 3 MB |
+| catalogue | 2 s | 13 MB |
+| total | 37 min | 2.8 GB |
+
+## 2. Synthetic end-to-end test
+
+`tests/test_pipeline.py` builds a small field in the input format (`tests/synthetic.py`): an [O III] emitter at
+z = 6 with H-beta, a neighbour 40 columns along the dispersion and one row across it whose 2D spectrum is cut from the
+same detector pixels, and six objects without lines. The whole pipeline runs on it (about 20 s). The test checks
+that the emitter's lines are found and classed O3+Hb at its redshift, that the neighbour's copies of the lines share
+the emitter's physical lines with the emitter as primary owner and give the neighbour no class, and that the
+configured column names reach the outputs. `tests/test_config.py` and `tests/test_rules.py` check the column mapping,
+the input checks and the ownership and redshift rules on small hand-made inputs.
+
+## 3. Scientific checks of the rules
+
+The rules were fixed before scoring, chosen on development fields with known [O III] emitters (labelled objects with
+a redshift) and blind visual checks (figures shown without the decision), and the test fields were scored once at
+the end. The labels are not truth: [O III] 5008 is very likely real, the 4959 line may be undetected, and some
+objects are single-line emitters.
+
+- Ownership. Three refit variants that forced one owner per line failed their blind checks: most lines held by
+  several objects' 2D spectra look ambiguous in the images (16 of 29 decided lines in one check, 17 of 28 in
+  another). The adopted rule reports such lines as ambiguous with a primary owner. Development fields: of the 192
+  known emitters whose [O III] 5007 line is selected, 191 keep it (own or ambiguous) and the labelled emitter is its
+  primary owner in 177.
+- Redshift. A blind check of 22 class changes judged 16 of 17 to favour the new class. The chance control finds
+  [O III] 5008 + 4960 in 314 objects against 4.5 by chance, while H-alpha + [N II] or [S II] pairs arise by chance as
+  often as in the data and need a third line.
+- Vetoes. In a blind check the pixel and boundary vetoes removed only junk (3 of 3 and 2 of 2), while edge and streak
+  rules removed real lines (6 of 9 and 5 of 8), so the latter are flags only. About 28% of the kept development lines
+  were judged junk (continuum residuals, weak features): the vetoes remove only clear artifacts.
+- Completeness. A faint [O III] tier (calibrated S/N 4-5 with a detected 4960) was rejected: a blind check judged
+  only 5 of 18 admissions real doublets.
+- Test fields (204 known emitter units, scored once; research baseline catalogue -> this catalogue): selected
+  185 -> 185, kept by their object 176 -> 184, classed [O III] 151 -> 175 (primary owner the labelled emitter in 174),
+  O3+Hb where the 4960 line should be detected 108 of 112 -> 106 of 116.
+
+## 4. Limitations
+
+- Neighbours far along the dispersion are placed on the catalogue row offset; for a target's line seen in a
+  neighbour's 2D, the neighbour's 2D puts it within one row of that offset for 75% of neighbours within 100 columns
+  but only 20% beyond 450 columns (trace curvature with wavelength). Not corrected.
+- Most shared lines stay ambiguous; `primary` and `margin` rank the claimants but do not prove ownership.
+- The finder searches `LINE2D`, as the production catalogue did. Searching the cleaned 2D (`finder --source`) is
+  possible but has not been validated.
+- Production's noise pool left out 851 known emitters (a list derived from the labels, not in this repository);
+  without that list the calibrated S/N values near the threshold change slightly.
+- Only NIRCam F356W GRISMR data of EIGER and ASPIRE were used. Other filters or instruments need the constants of
+  `instrument.py`, the response file and the line sets changed, and these checks repeated.

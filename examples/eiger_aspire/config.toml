@@ -1,0 +1,28 @@
+# Configuration of the EIGER / ASPIRE production run (catalogue_v2). Build the object table with
+# prepare_objects.py (see README.md here), then set the two paths below for your machine.
+
+[paths]
+objects = "/path/to/eiger_aspire_objects/objects.parquet"
+data_root = "/path/to/eiger_aspire_229495_full_handoff_v1"
+
+# The object table uses the default column names (config/example.toml).
+
+[calibrate]
+pool = "noise_pool"        # training-field targets without the known emitters (prepare_objects.py --splits)
+
+[ranker]
+fold = "ranker_fold"       # training fields 0-3; dev and test fields -1 (scored only)
+catalogue_features = [
+    "cat_F115W_flux_nJy", "cat_F200W_flux_nJy", "cat_F356W_flux_nJy", "cat_F115W_SNR", "cat_F200W_SNR",
+    "cat_F356W_SNR", "cat_a_image", "cat_b_image", "cat_F115W_mag", "cat_F200W_mag", "cat_F356W_mag",
+    "cat_F115W_fluxerr_nJy", "cat_F200W_fluxerr_nJy", "cat_F356W_fluxerr_nJy", "cat_F356W_area",
+    "cat_F356W_fwhm_pix", "cat_F356W_gini", "mask_F115W_flux_nJy", "mask_F200W_flux_nJy", "mask_F356W_flux_nJy",
+    "mask_F115W_mag", "mask_F200W_mag", "extra_F356W_kron_magerr_ab", "extra_F356W_max_value",
+    "extra_F356W_min_value", "extra_F356W_kron_radius", "extra_F115W_kron_magerr_ab", "extra_F115W_semimajor_sigma",
+    "extra_F115W_semiminor_sigma", "extra_F115W_fwhm_pix", "extra_F115W_kron_radius", "extra_F115W_max_value",
+    "extra_F115W_match_sep_arcsec", "extra_F200W_kron_magerr_ab", "extra_F200W_semimajor_sigma",
+    "extra_F200W_semiminor_sigma", "extra_F200W_fwhm_pix", "extra_F200W_kron_radius", "extra_F200W_max_value",
+    "extra_F200W_match_sep_arcsec"]
+
+[catalogue]
+copy_columns = []
