@@ -158,6 +158,15 @@ objects are single-line emitters.
 - Vetoes. In a blind check the pixel and boundary vetoes removed only junk (3 of 3 and 2 of 2), while edge and streak
   rules removed real lines (6 of 9 and 5 of 8), so the latter are flags only. About 28% of the kept development lines
   were judged junk (continuum residuals, weak features): the vetoes remove only clear artifacts.
+- Flux loss (version 0.4). A blind check of 300 random kept lines of version 0.3 (training and development fields,
+  rules written before judging, unsure as a separate verdict) judged 13 junk (4.3%; 95% interval 2.5-7.3%), 34 unsure
+  and 253 real; the doubt is concentrated at calibrated S/N 5-6. Among lines above S/N 10, the flux-loss flag marks 40
+  of 3,381: a blind check of all of them gave 27 junk, 10 unsure and 3 real, against 2 junk among 38 random unflagged
+  lines; it marks none of 500 known [O III] emitters' lines. Above S/N 10, junk among unflagged lines is about 2.2%,
+  mostly long diagonal streaks crossing the trace (fixed detector features that no star-streak model predicts).
+  Rerun on the version 0.3 run, the vetoes and catalogue stages change no existing column of either table; survival
+  equals the measure of the exploration (explore/line_significance/remainder.py) to 7e-15 on all 9,212 kept training
+  and development lines, and the same 40 lines are flagged there.
 - Completeness. A faint [O III] tier (calibrated S/N 4-5 with a detected 4960) was rejected: a blind check judged
   only 5 of 18 admissions real doublets.
 - Test fields (204 known emitter units, scored once; research baseline catalogue -> this catalogue): selected

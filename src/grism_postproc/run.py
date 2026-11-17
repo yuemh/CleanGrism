@@ -44,7 +44,8 @@ def stages(cfg, out, workers, ids, use_ranker):
               ("ownership", ownership.main, c + ["--lines", str(out / "lines/lines.parquet"), "--pairs",
                                                  str(out / "identity/pairs.parquet"), "--clean", str(out / "clean")]
                + w),
-              ("vetoes", vetoes.main, c + ["--lines", str(out / "ownership/lines.parquet")] + w),
+              ("vetoes", vetoes.main, c + ["--lines", str(out / "ownership/lines.parquet"), "--clean",
+                                           str(out / "clean")] + w),
               ("redshift", redshift.main, c + ["--lines", str(out / "vetoes/lines.parquet")]),
               ("catalogue", catalogue.main, c + ["--vetoes", str(out / "vetoes"), "--redshift", str(out / "redshift")])]
     return [(name, fn, args + ["--output-dir", str(out / name)]) for name, fn, args in steps]

@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from grism_postproc import identity, ownership, redshift
+from grism_postproc import identity, ownership, redshift, vetoes
 
 
 def test_physical_lines_join_same_line_pairs():
@@ -65,3 +65,18 @@ def test_count_rate_conversion_of_a_copy():
     # in a 2D with both modules, a module-A copy carries the module-A share of the exposures
     full, copy = identity.conv(0.25, 400.0), identity.conv(0.25, 400.0, "A")
     assert 0 < copy < full and np.isclose(copy, 0.25 * identity.conv(1.0, 400.0))
+
+
+def test_flux_loss_survival():
+    # a line at column 30; the cleaned 2D keeps all, 30% or none of it, or LINE2D holds no positive light there
+    rows = np.arange(31)
+    prof, w = np.exp(-0.5 * ((rows - 15) / 2.0) ** 2), np.ones((31, 60))
+    line2d = np.zeros((31, 60))
+    line2d[12:19, 29:32] = 1.0
+    full = vetoes.light(line2d, w, prof)
+    assert vetoes.survival(full, full, 30) == 1.0
+    assert abs(vetoes.survival(vetoes.light(0.3 * line2d, w, prof), full, 30) - 0.3) < 1e-12
+    assert vetoes.survival(vetoes.light(0.0 * line2d, w, prof), full, 30) == 0.0
+    assert vetoes.survival(full, vetoes.light(-line2d, w, prof), 30) == 0.0
+    # the line's column is searched within LOSS_SHIFT: a line 2 columns off is still found whole
+    assert vetoes.survival(full, full, 32) == 1.0

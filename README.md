@@ -70,11 +70,15 @@ column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.
 Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets; 37 minutes with 14 workers), version 0.1
 reproduced the research pipeline's catalogue exactly, step by step; version 0.2 adds one rule, the [O III] copy test,
 which changes the class of 82 objects; version 0.3 places neighbours along curved traces when a trace model is
-configured (as for EIGER and ASPIRE), which changes the class of 653 objects ([docs/validation.md](docs/validation.md)).
+configured (as for EIGER and ASPIRE), which changes the class of 653 objects; version 0.4 adds the flux-loss flag
+(lines above S/N 10 whose light the cleaning mostly removed; a flag only, no change of status or class)
+([docs/validation.md](docs/validation.md)).
 The rules were chosen on development fields with known [O III] emitters and blind visual checks; the test fields were
 scored once. Section 14 of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most
 important are that most lines shared by several objects' 2D spectra cannot be assigned from the data (they are reported
-as ambiguous), and that a blind check judged about 28% of the kept lines in development fields to be junk.
+as ambiguous), and that some kept lines are junk: an early blind check judged about 28% of the kept development lines
+junk, counting weak features; a later one of 300 version-0.3 lines judged 4.3% clearly junk and 11% unsure, mostly
+faint lines at calibrated S/N 5-6.
 
 ## Repository and data
 

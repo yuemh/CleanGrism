@@ -59,10 +59,14 @@ LINE_COLS = {
     "veto": "veto names (pixel, boundary; ;-separated)",
     "flag_edge": "within 20 columns of the data end (flag only)",
     "flag_streak": "most of its light outside the object's light rows (flag only)",
+    "flag_flux_loss": "calibrated S/N above 10 and less than half of its LINE2D light left in the cleaned 2D (flag "
+                      "only)",
     "d_edge": "columns to the nearest end of the valid trace data",
     "streak": "share of the positive flux in columns +-1 outside the object's light rows",
     "jump": "relative change of the continuum S/N across the line",
-    "pixel": "share of the positive S/N^2 within 7 x 7 pixels held by the two largest pixels"}
+    "pixel": "share of the positive S/N^2 within 7 x 7 pixels held by the two largest pixels",
+    "survival": "share of the line's LINE2D light left in the cleaned 2D (profile-weighted, 3 columns; 0 without "
+                "positive LINE2D light there)"}
 OBJECT_COLS = {
     "id": "object", "best_class": "O3+Hb, O3-compatible single, Ha, HeI+Pag, SIII, Pab, Paa, single, or none (no "
                                   "line it primarily owns)",

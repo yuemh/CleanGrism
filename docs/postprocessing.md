@@ -267,11 +267,24 @@ owner and the margin rank the claimants; they do not prove ownership.
 | Boundary | the continuum S/N per column changes by ≥ 50% across the line (median of columns −15 … −5 against +5 … +15; brighter side ≥ 3) | vetoed, unless one redshift explains the line together with another line |
 | Edge | the line is within 20 columns of the end of the data | flag only |
 | Streak | ≥ 60% of the positive flux in columns ±1 lies outside the object's light rows | flag only |
+| Flux loss | calibrated S/N > 10, and the cleaned 2D keeps less than half of the line's LINE2D light | flag only |
 
-Own and ambiguous lines with a veto get the status `vetoed`. The light rows of an object are the rows where its line
-image's profile reaches 10% of its peak, widened by one row. A real line spreads over 4–6 pixels, so two pixels
-rarely hold 80% of its signal. Edge and streak are flags only, because a blind check found real lines among them (6 of
-9 and 5 of 8).
+Own and ambiguous lines with a veto get the status `vetoed`; flags never change the status. The light rows of an
+object are the rows where its line image's profile reaches 10% of its peak, widened by one row. A real line spreads
+over 4–6 pixels, so two pixels rarely hold 80% of its signal. Edge and streak are flags only, because a blind check
+found real lines among them (6 of 9 and 5 of 8).
+
+**Flux loss.** The finder works on `LINE2D`, so a line can be light that the cleaning then gives to other sources.
+A line's light is the sum of (the object's row profile × `WHT2D` × the 2D) over all rows and three columns, at the
+column within ±2 of the line's where the cleaned light is largest; `survival` is the cleaned 2D's light over
+`LINE2D`'s (0 when `LINE2D` has no positive light there). The flag marks bright lines (calibrated S/N > 10) with
+survival below 0.5: what remains after the cleaning removed most of the light. In a blind check of all 40 such lines
+in the training and development fields, 27 were junk (13 leftovers of streaks or of large tilted features, 9
+misplaced neighbour models leaving positive/negative pairs, 2 weak remainders, 2 without light at the line's column, 1
+continuum wiggle), 10 unsure and 3 real. The unsure ones are compact remainders on the trace, which may be a faint
+galaxy's own line that coincides with a brighter neighbour's (close pairs at one redshift). The real ones are two
+blends just below the threshold and a bright tilted line measured off its peak. None of 500 known [O III] emitters'
+lines is flagged. It is a flag, not a veto, because of the unsure and real cases.
 
 ## 11. Step 7 — One redshift per object
 
