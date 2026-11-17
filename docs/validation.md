@@ -23,13 +23,13 @@ compared with the stored production outputs, column by column. Equality is exact
 | redshift | the lines above | production classes | 6,801 objects x 11 columns and 11,159 line identities identical |
 | catalogue | the tables above | production catalogue_v2 | 11,159 lines x 23 columns and 8,623 objects x 18 columns identical |
 
-Finally the whole pipeline was run from the raw inputs alone (`python -m grism_postproc.run --ranker --workers 14`
-with the configuration of `examples/eiger_aspire/`, all 26,476 targets, Python 3.14 with pandas 2.3, torch 2.11 and
-tabicl 2.2). Every stage reproduces production: the cleaned 2D spectra of all 26,476 targets (decision, clean, model
-and streak arrays bit-identical; the feature table equal to 8e-13, the precision of production's stored CSV
-round trip), all 732,000 noise samples, all 198,193 candidates and 153,149 negated candidates (28 columns each), all
-13,741 ranker scores, and then the same lines, pairs, fits, owners, vetoes, classes and final tables as in the
-table above. The ranker's TabICL probabilities depend on the thread count of the numerical libraries in the last
+Finally the whole pipeline was run from the raw inputs alone (`python -m grism_postproc.run --ranker --workers 14` with
+the configuration of `examples/eiger_aspire/` without its `[trace]` section, all 26,476 targets, Python 3.14 with pandas
+2.3, torch 2.11 and tabicl 2.2). Every stage reproduces production: the cleaned 2D spectra of all 26,476 targets
+(decision, clean, model and streak arrays bit-identical; the feature table equal to 8e-13, the precision of production's
+stored CSV round trip), all 732,000 noise samples, all 198,193 candidates and 153,149 negated candidates (28 columns
+each), all 13,741 ranker scores, and then the same lines, pairs, fits, owners, vetoes, classes and final tables as in
+the table above. The ranker's TabICL probabilities depend on the thread count of the numerical libraries in the last
 float32 digits: with `VECLIB_MAXIMUM_THREADS=1` (Apple Accelerate) they differ from production by up to 7e-7, which
 changed no selection; with that variable unset they are identical.
 
@@ -82,7 +82,7 @@ unrelated light or missing data; most shape failures show unrelated light at the
 noise-dominated windows, and in one known emitter (69512, a test field) another source's continuum residual crosses
 the 4960 window while the 4960 line itself matches.
 
-### Curved traces (optional `[trace]` model)
+### Version 0.3: curved traces (`[trace]` model)
 
 **Where copies really land.** For 5,152 bright lines (calibrated S/N ≥ 15) whose copy the other object's 2D detects,
 the copy's observed row was compared with three predictions: the catalogue offset (used by the identity step), the
@@ -99,16 +99,36 @@ exposure-table offset (used by the cleaning for one-module targets) and the curv
 About 1.1 rows is the measurement floor (the scatter for close neighbours). Curved traces bring distant neighbours
 close to it. They also move the predicted copy column by a median of 0.9 columns (more than 3.8 for 10% of pairs).
 
-**Effect on ownership** (same line list as version 0.2; identity, ownership, vetoes, redshift and catalogue rerun):
-same-line links 7,400 → 8,787 (6,607 kept, 2,180 new, 793 lost). The new links are mostly pairs whose copy was
-looked for in the wrong column, far along the dispersion: beyond 450 columns 675 links are new against 455 kept.
-The lost links are spread evenly over distance and mostly fail the 10% flux match at the corrected position (741),
-which looks like churn at that threshold. Line status: 638 lines own → ambiguous, 343 ambiguous → own; among lines
-ambiguous in both, the primary owner changes for 579 of 4,716 (crowded groups where several claimants fit almost
-equally). Object classes change for 622 of 8,623 objects, mostly to or from `none`. Known emitters in development and
-training fields: kept 191 → 191 and 658 → 657; classed [O III] 177 → 178 and 606 → 607; primary owner of their line
-177 → 174 and 603 → 605. In visual checks, most own → ambiguous changes show the line in the claimant's 2D near the
-curved-trace row, closer than to the constant-offset row. The cleaning still uses constant offsets.
+**Effect on ownership** (first step: curved traces in the identity and ownership steps only; same line list as version
+0.2; identity, ownership, vetoes, redshift and catalogue rerun): same-line links 7,400 → 8,787 (6,607 kept, 2,180 new,
+793 lost). The new links are mostly pairs whose copy was looked for in the wrong column, far along the dispersion:
+beyond 450 columns 675 links are new against 455 kept. The lost links are spread evenly over distance and mostly fail
+the 10% flux match at the corrected position (741), which looks like churn at that threshold. Line status: 638 lines own
+→ ambiguous, 343 ambiguous → own; among lines ambiguous in both, the primary owner changes for 579 of 4,716 (crowded
+groups where several claimants fit almost equally). Object classes change for 622 of 8,623 objects, mostly to or from
+`none`. Known emitters in development and training fields: kept 191 → 191 and 658 → 657; classed [O III] 177 → 178 and
+606 → 607; primary owner of their line 177 → 174 and 603 → 605. In visual checks, most own → ambiguous changes show the
+line in the claimant's 2D near the curved-trace row, closer than to the constant-offset row.
+
+**Curved traces in the cleaning** (version 0.3: the whole run from the cleaning on, with the same finder candidates and
+ranker scores). The cleaning finds the same 56,246 features, which are detected before any neighbour is placed. 3,596 of
+the 56,237 features found in both runs (6.4%) change decision, mostly among ambiguous, blended, subtract and target (578
+blended → ambiguous, 474 ambiguous → blended, 410 ambiguous → target, 400 target → ambiguous), and 1,933 of the 15,070
+features subtracted in both runs change main neighbour. The curved-trace placement fits better where the positions
+differ most. Among 13,137 features subtracted by the same neighbour in both runs, when that neighbour's row moves by
+more than 2 rows (155 features) its line image fits better in 67% of them and worse in 28% (median χ² change −15.8);
+when it moves by 1–2 rows (1,933 features), 47% better and 40% worse; below 1 row the line image's own row shift (up to
+±1.5 rows) absorbs the difference. Against the first step, the status of 68 lines changes (all to or from neighbour) and
+the class of 33 objects; known emitters kept in development fields 191 → 192, classed [O III] 178 → 179; training fields
+unchanged. The light the cleaning leaves behind does not change: the cleaning's feature rule applied to the cleaned 2D
+of every target outside the test fields finds 61,953 features with curved traces and 61,987 with constant offsets. These
+residuals come from the shapes of the line and continuum models, not from their positions.
+
+**Version 0.3 against version 0.2** (curved traces in every step): same-line links 7,400 → 8,787; 635 lines own →
+ambiguous and 342 ambiguous → own; classes change for 653 of 8,623 objects; known emitters in development and training
+fields: kept 191 → 192 and 658 → 657, classed [O III] 177 → 179 and 606 → 607, primary owner of their line 177 → 174 and
+603 → 605. With 8 workers, the cleaning took 32 minutes and the identity step 11 minutes, with a peak memory of 10.9 GB
+for the run and all its workers.
 
 ## 2. Synthetic end-to-end test
 

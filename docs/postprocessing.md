@@ -323,7 +323,8 @@ Both are written as Parquet, CSV and FITS. Every column is described in [outputs
 - **Reproduction.** Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets), version 0.1 reproduced
   the outputs of the research pipeline exactly, down to the final catalogue (11,159 lines, 8,623 objects). Version
   0.2 adds the copy test (Step 3, item 7), which changes the class of 82 objects, the identities of their lines and
-  the status of one line.
+  the status of one line. Version 0.3 places neighbours along curved traces (Step 4, *Trace geometry*) in Steps 1, 4
+  and 5 when a trace model is configured; for EIGER and ASPIRE this changes the class of 653 objects.
 - **Choice of rules.** Every rule was fixed before scoring, chosen on development fields with known [O III] emitters
   and blind visual checks; the test fields were scored once at the end. In the test fields (204 known emitters),
   compared with the earlier catalogue without Steps 4–7, the number of emitters whose line is kept by the emitter

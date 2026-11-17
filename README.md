@@ -56,9 +56,11 @@ python -m grism_postproc.run --config my.toml --workers 8 --output-dir runs/firs
 python -m grism_postproc.run --config my.toml --workers 8 --ranker --output-dir runs/with_ranker  # as production
 ```
 
-Every command refuses to overwrite an existing output folder and stops itself, killing its workers, if the run uses
-more memory than `[run] max_memory_gb` (default: half of the machine's memory) or the machine has less than 10% of
-its memory free (`memory.py`). `--resume` continues a run after its last finished
+Every command refuses to overwrite an existing output folder. It also stops itself with exit code 3, killing its
+workers, if the run uses more memory than `[run] max_memory_gb` (default: half of the memory it may use) or less than
+10% of that memory is free (`memory.py`). The memory a run may use is the machine's memory, or the limit of its
+container or batch job (Linux control groups, as set by Docker or Slurm). The guard works on Linux and macOS; on
+other systems it says once that the run is not guarded. `--resume` continues a run after its last finished
 stage. `--ids ids.csv` (a CSV with column `id`) restricts the run to some targets for a test; lines are then linked
 only between targets in the list. The final tables are in `runs/first/catalogue/`. Its `README.md` describes every
 column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.
@@ -67,11 +69,12 @@ column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.
 
 Run from the raw inputs on the EIGER and ASPIRE data (26,476 targets; 37 minutes with 14 workers), version 0.1
 reproduced the research pipeline's catalogue exactly, step by step; version 0.2 adds one rule, the [O III] copy test,
-which changes the class of 82 objects ([docs/validation.md](docs/validation.md)). The rules were chosen on
-development fields with known [O III] emitters and blind visual checks; the test fields were scored once. Section 14
-of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most important are that most lines
-shared by several objects' 2D spectra cannot be assigned from the data (they are reported as ambiguous), and that a
-blind check judged about 28% of the kept lines in development fields to be junk.
+which changes the class of 82 objects; version 0.3 places neighbours along curved traces when a trace model is
+configured (as for EIGER and ASPIRE), which changes the class of 653 objects ([docs/validation.md](docs/validation.md)).
+The rules were chosen on development fields with known [O III] emitters and blind visual checks; the test fields were
+scored once. Section 14 of [docs/postprocessing.md](docs/postprocessing.md) lists the limitations. The two most
+important are that most lines shared by several objects' 2D spectra cannot be assigned from the data (they are reported
+as ambiguous), and that a blind check judged about 28% of the kept lines in development fields to be junk.
 
 ## Repository and data
 

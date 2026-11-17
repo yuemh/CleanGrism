@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 from astropy.table import Table
 
+from . import trace_models
+
 COLUMNS = {   # pipeline name: (meaning, default column name, required)
     "id": ("unique integer object identifier", "object_row", True),
     "field": ("field identifier; neighbours are searched within the same field", "group_id", True),
@@ -53,10 +55,14 @@ def load(path):
     cfg["ranker"].setdefault("fold", "")
     cfg.setdefault("catalogue", {}).setdefault("copy_columns", [])
     trace = cfg.setdefault("trace", {})
-    if "calibration" in trace:
-        trace["calibration"] = str((base / trace["calibration"]).resolve())
+    if trace.get("model"):
+        if trace["model"] not in trace_models.MODELS:
+            raise ValueError(f"{path}: [trace] model '{trace['model']}' is not one of {sorted(trace_models.MODELS)}")
+        trace["calibration"] = str((base / trace.get("calibration", "")).resolve())
+        if not Path(trace["calibration"]).is_dir():
+            raise ValueError(f"{path}: [trace] calibration folder {trace['calibration']} does not exist")
     cfg.setdefault("output_columns", {})
-    cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the physical memory (memory.py)
+    cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the memory the run may use (memory.py)
     cfg["path"] = str(path)
     return cfg
 

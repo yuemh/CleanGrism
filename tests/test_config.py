@@ -38,3 +38,16 @@ def test_ids_unique_non_negative(tmp_path):
         config.objects(config.load(write(tmp_path, table().assign(object_row=[-1, 2]))))
     with pytest.raises(ValueError, match="unique non-negative"):
         config.objects(config.load(write(tmp_path, table().assign(object_row=[5, 5]))))
+
+
+def test_trace_section_is_checked(tmp_path):
+    cfg = write(tmp_path, table())
+    text = cfg.read_text().replace("[columns]", "[trace]\nmodel = \"{}\"\ncalibration = \"cal\"\n[columns]")
+    cfg.write_text(text.format("no_such_model"))
+    with pytest.raises(ValueError, match="is not one of"):
+        config.load(cfg)
+    cfg.write_text(text.format("nircam_grismr"))
+    with pytest.raises(ValueError, match="calibration folder"):
+        config.load(cfg)
+    (tmp_path / "cal").mkdir()
+    assert config.load(cfg)["trace"]["calibration"] == str(tmp_path / "cal")

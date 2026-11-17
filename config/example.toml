@@ -26,7 +26,7 @@ bbox_ymax = "F356W_bbox_ymax"
 matched = "F356W_matched"                # true when the detection-band measurements exist
 
 [run]
-max_memory_gb = 0          # memory limit of a run with all its workers (GB); 0 = half of the machine's memory
+max_memory_gb = 0          # memory limit of a run with all its workers (GB); 0 = half of what it may use
 
 [calibrate]
 pool = ""                  # optional boolean column: targets whose 2D spectra calibrate the noise (default: all)

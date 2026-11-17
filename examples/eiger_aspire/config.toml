@@ -1,5 +1,6 @@
-# Configuration of the EIGER / ASPIRE production run (catalogue_v2). Build the object table with
-# prepare_objects.py (see README.md here), then set the two paths below for your machine.
+# Configuration of the EIGER / ASPIRE run. Build the object table with prepare_objects.py (see README.md here), then
+# set the paths below (and the trace calibration folder) for your machine. Without the [trace] section the run uses
+# constant neighbour offsets, as the production catalogue_v2 did.
 
 [paths]
 objects = "/path/to/eiger_aspire_objects/objects.parquet"
@@ -26,3 +27,8 @@ catalogue_features = [
 
 [catalogue]
 copy_columns = []
+
+[trace]                    # neighbours along curved traces: F. Sun's NIRCam GRISMR polynomials (README.md here)
+model = "nircam_grismr"
+calibration = "/path/to/FSun_cal"
+options = {dispersion_filter = "F322W2"}
