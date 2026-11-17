@@ -86,6 +86,12 @@ The traces of all objects in one exposure must be in the same detector frame, wh
 rotation and the dispersion direction implicit. Without a `[trace]` section the pipeline uses constant offsets
 (catalogue positions, or the exposure tables for one-module targets).
 
+`roman_g150` is a placeholder for the Roman WFI G150 grism until its trace model is delivered; that model will be read
+by `trace_models.load_roman_g150`. For tests and simulations only, `options = {nominal = true}` gives a straight trace
+along detector x with a constant nominal dispersion (`ROMAN_DISPERSION`, 1.085 nm per pixel); without it the
+pipeline stops with an explanation. With one roll angle, every `STATS` row has module `A`. The calibration folder must
+exist (the configuration's own folder will do) but is not read yet.
+
 ## Instrument constants
 
 `src/grism_postproc/instrument.py` holds the constants of the products above: `NROW`, `NCOL`, `TRACE_ROW`,

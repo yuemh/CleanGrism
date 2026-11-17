@@ -14,6 +14,13 @@ made the EIGER and ASPIRE 2D spectra (sapphires_reduce/wfss/extract2d.py, grism_
 2. Trace: the detector y offset from y0 is a quadratic in that x offset whose coefficients are cubic in the field
    position (DISP_<filter>_mod{A,B}_grismR.dat, 30 coefficients; <filter> is F322W2 for F356W).
 GRISMR disperses along detector x (along = x, across = y); module B disperses towards decreasing x.
+
+Roman WFI G150 (roman_g150): a PLACEHOLDER until the Roman trace model is delivered. Its loader is where that model
+will be read from the [trace] calibration folder; the real model will also need each exposure's detector (WFI01 to
+WFI18), which STATS will then have to carry. Until then the loader gives only a nominal geometry, and only when
+the configuration asks for it ([trace] options = {nominal = true}), so that no run uses it by mistake: a straight
+trace along detector +x with constant dispersion ROMAN_DISPERSION, the object's direct-image position falling at
+ROMAN_REF_WAVE. One roll angle only: every exposure's STATS module is A (no mirrored copies).
 """
 from __future__ import annotations
 
@@ -24,6 +31,8 @@ import pandas as pd
 
 FIELD_CENTRE = 1024.0     # detector pixels: origin of the field-position terms
 WAVE_CENTRE = 3.95        # um: origin of the wavelength terms of the NIRCam dispersion polynomial
+ROMAN_DISPERSION = 0.001085   # um per detector pixel: placeholder Roman G150 first order (R = 461 lambda, 2 pixels)
+ROMAN_REF_WAVE = 1.465        # um: placeholder wavelength at the object's direct-image position (G150 centre)
 
 
 def _field_poly(c, xp, yp, order):
@@ -53,4 +62,22 @@ def load_nircam_grismr(directory, dispersion_filter="F322W2"):
     return {m: (read(f"DISPL_mod{m}_grismR.dat"), read(f"DISP_{dispersion_filter}_mod{m}_grismR.dat")) for m in "AB"}
 
 
-MODELS = {"nircam_grismr": (nircam_grismr, load_nircam_grismr)}   # name: (model function, coefficient loader)
+def roman_g150(coefficients, x0, y0, module, wave):
+    """PLACEHOLDER: detector (x, y) of a Roman WFI G150 first-order trace at wavelengths wave (um) of an object at
+    (x0, y0): a straight trace along +x with the dispersion and reference wavelength of load_roman_g150 (module is not
+    used)."""
+    along = float(x0) + (np.asarray(wave, float) - coefficients["ref_wave"]) / coefficients["dispersion"]
+    return along, np.full(along.shape, float(y0))
+
+
+def load_roman_g150(directory, nominal=False, dispersion=ROMAN_DISPERSION, ref_wave=ROMAN_REF_WAVE):
+    """PLACEHOLDER reader of the Roman G150 trace model: {"dispersion": um per pixel, "ref_wave": um} of the nominal
+    straight trace, given only with nominal = True; the delivered model will be read from directory instead."""
+    if not nominal:
+        raise NotImplementedError("the Roman WFI G150 trace model is not available yet; [trace] options = "
+                                  "{nominal = true} selects the placeholder straight trace (tests, simulations)")
+    return {"dispersion": float(dispersion), "ref_wave": float(ref_wave)}
+
+
+MODELS = {"nircam_grismr": (nircam_grismr, load_nircam_grismr),     # name: (model function, coefficient loader)
+          "roman_g150": (roman_g150, load_roman_g150)}

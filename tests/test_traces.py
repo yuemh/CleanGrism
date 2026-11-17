@@ -2,7 +2,9 @@
 import numpy as np
 
 import synthetic
-from grism_postproc import bands, clean, config, traces
+import pytest
+
+from grism_postproc import bands, clean, config, trace_models, traces
 from grism_postproc.instrument import DWAVE, NCOL, TRACE_ROW, WAVE0
 from grism_postproc.scene import K_DISP_MODULE, Source
 
@@ -70,3 +72,20 @@ def test_continuum_profile_follows_the_trace():
     [b] = bands.source_basis([curved], {1: 20.0})
     [(P, covered)] = b["copies"]
     assert covered.all() and (np.abs(P.argmax(0) - (TRACE_ROW + dr)) <= 0.5).all()
+
+
+def test_roman_placeholder_trace(tmp_path, monkeypatch):
+    # the placeholder refuses unless the nominal geometry is asked for; then it is a straight trace whose dispersion
+    # turns the neighbour's detector offset into a column offset, and its row offset is the detector offset across
+    with pytest.raises(NotImplementedError):
+        trace_models.load_roman_g150(tmp_path)
+    coefficients = trace_models.load_roman_g150(tmp_path, nominal=True)
+    cfg, truth = synthetic.make(tmp_path)
+    config.setup(cfg)
+    monkeypatch.setattr(traces, "model", lambda: (trace_models.roman_g150, coefficients))
+    traces.stats.cache_clear()
+    x = np.array([100.0, 500.0])
+    [(module, col, row)] = traces.copies(truth["emitter"], truth["neighbour"], x)
+    shift = synthetic.DX / K_DISP_MODULE["A"] * trace_models.ROMAN_DISPERSION / DWAVE   # detector pixels -> columns
+    assert module == "A" and np.allclose(col, x - shift) and np.allclose(row, synthetic.DY)
+    traces.stats.cache_clear()
