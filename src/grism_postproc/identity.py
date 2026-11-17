@@ -9,7 +9,9 @@ response. In a 2D combining both modules the original line has all exposures at 
 one module's exposures only, diluted by their share.
 1. Pairs: each line of t (column x) and each other object u of the field within scene.NEIGHBOUR_BOX with a 2D and
    |dy| <= DY_MAX: the copy column in u's 2D is x - dx (module A, when t has module-A exposures) or x + dx (module B),
-   inside the 2D.
+   inside the 2D. With a trace model (traces.py), u's column and row offset come from both objects' curved traces in
+   their shared exposures, at the line's column (one copy per shared module), for the objects within SEARCH_DY rows
+   by catalogue offset.
 2. Flux of each object's line in its own 2D: the LINE2D sum over its own trace (rows TRACE_ROW +- HR) and columns +-
    HC around the line, minus each row's median SIDE columns away; every pixel must be valid; error from WHT2D. The
    same physical aperture holds the same photons whatever their owner; identical own-trace fluxes mean the photons
@@ -38,7 +40,7 @@ import numpy as np
 import pandas as pd
 from astropy.io import fits
 
-from . import config, memory, scene
+from . import config, memory, scene, traces
 from .instrument import DWAVE, EXT, NCOL, TRACE_ROW, WAVE0
 
 DY_MAX = 8.0              # rows: largest row offset of a neighbour whose line can reach the target's trace
@@ -47,6 +49,7 @@ SIDE = (8, 30)            # columns: inner and outer distance of the per-row bac
 ID_TOL = 0.10             # |ln count-rate ratio| of identical lines (about twice the measurement floor)
 TOL = 3.0                 # columns: a finder candidate this close to the copy column sights the line
 CAL_MIN = 5.0             # calibrated S/N of a sighting candidate (the finder's accepted-line threshold)
+SEARCH_DY = 20.0          # rows: catalogue offset within which neighbours are placed with their traces
 PAIR_COLUMNS = ["line_id", "t", "u", "x_t", "x_u", "dy", "module", "f_t", "e_t", "f_u", "e_u", "share_a_t",
                 "share_a_u", "resid_t", "resid_u"]
 
@@ -100,8 +103,14 @@ def job(args):
     t, lines = args
     CD, has_a, has_b = scene.geometry(t)
     has_2d = config.OBJ.spectrum_2d != ""
-    tests = [(i, x, int(u), x + s * dx, dy, m) for i, x in lines for u, dx, dy in scene.neighbours(t, CD, DY_MAX)
-             if has_2d[u] for m, s, ok in (("A", -1, has_a), ("B", 1, has_b)) if ok]
+    if traces.enabled():
+        xs = np.array([x for _, x in lines])
+        cp = {int(u): traces.copies(t, int(u), xs) for u, _, _ in scene.neighbours(t, CD, SEARCH_DY) if has_2d[u]}
+        tests = [(i, x, u, float(cu[k]), float(dr[k]), m) for k, (i, x) in enumerate(lines) for u, c in cp.items()
+                 for m, cu, dr in c if abs(dr[k]) <= DY_MAX]
+    else:
+        tests = [(i, x, int(u), x + s * dx, dy, m) for i, x in lines for u, dx, dy in scene.neighbours(t, CD, DY_MAX)
+                 if has_2d[u] for m, s, ok in (("A", -1, has_a), ("B", 1, has_b)) if ok]
     Lt, wt, at = frame(t)
     rows = np.arange(TRACE_ROW - HR, TRACE_ROW + HR + 1)
     out, cache, bad = [], {}, []

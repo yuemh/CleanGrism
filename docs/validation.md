@@ -82,6 +82,34 @@ unrelated light or missing data; most shape failures show unrelated light at the
 noise-dominated windows, and in one known emitter (69512, a test field) another source's continuum residual crosses
 the 4960 window while the 4960 line itself matches.
 
+### Curved traces (optional `[trace]` model)
+
+**Where copies really land.** For 5,152 bright lines (calibrated S/N ≥ 15) whose copy the other object's 2D detects,
+the copy's observed row was compared with three predictions: the catalogue offset (used by the identity step), the
+exposure-table offset (used by the cleaning for one-module targets) and the curved traces of both objects
+(`traces.py` with F. Sun's NIRCam GRISMR polynomials). Robust scatter of observed minus predicted row, in rows:
+
+| Distance along the dispersion | Copies | Catalogue offset | Exposure-table offset | Curved traces |
+|---|---|---|---|---|
+| 0–100 columns | 1,548 | 1.07 | 1.05 | 1.07 |
+| 100–250 | 1,778 | 1.60 | 1.28 | 1.17 |
+| 250–450 | 1,233 | 2.47 | 1.69 | 1.37 |
+| 450–905 | 593 | 3.72 | 1.98 | 1.47 |
+
+About 1.1 rows is the measurement floor (the scatter for close neighbours). Curved traces bring distant neighbours
+close to it. They also move the predicted copy column by a median of 0.9 columns (more than 3.8 for 10% of pairs).
+
+**Effect on ownership** (same line list as version 0.2; identity, ownership, vetoes, redshift and catalogue rerun):
+same-line links 7,400 → 8,787 (6,607 kept, 2,180 new, 793 lost). The new links are mostly pairs whose copy was
+looked for in the wrong column, far along the dispersion: beyond 450 columns 675 links are new against 455 kept.
+The lost links are spread evenly over distance and mostly fail the 10% flux match at the corrected position (741),
+which looks like churn at that threshold. Line status: 638 lines own → ambiguous, 343 ambiguous → own; among lines
+ambiguous in both, the primary owner changes for 579 of 4,716 (crowded groups where several claimants fit almost
+equally). Object classes change for 622 of 8,623 objects, mostly to or from `none`. Known emitters in development and
+training fields: kept 191 → 191 and 658 → 657; classed [O III] 177 → 178 and 606 → 607; primary owner of their line
+177 → 174 and 603 → 605. In visual checks, most own → ambiguous changes show the line in the claimant's 2D near the
+curved-trace row, closer than to the constant-offset row. The cleaning still uses constant offsets.
+
 ## 2. Synthetic end-to-end test
 
 `tests/test_pipeline.py` builds a small field in the input format (`tests/synthetic.py`): an [O III] emitter at

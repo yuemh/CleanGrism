@@ -11,7 +11,8 @@ several objects' 2D spectra hold is ambiguous, with a primary owner.
    cleaning. Each claimant's line image (clean.py: its own detection-band light at its row; the frame's own object as
    its module copies at one column, another claimant as its module-A copy unmirrored or module-B copy mirrored,
    whichever fits better, when its spectrum covers the line) is fitted alone over the cleaning's widths, shears and row
-   and column shifts: chi2 per frame and claimant.
+   and column shifts: chi2 per frame and claimant. With a trace model (traces.py), each copy's row and its column in the
+   claimant's own 2D come from the curved traces at the line's column instead of the constant offsets.
 3. Primary owner: for each pair of claimants (a, b), the mean of chi2(b) - chi2(a) over the frames that fitted both
    (each claimant's advantage in its own 2D cancels). The primary owner is the claimant whose smallest mean advantage
    over the others is largest; margin: that smallest advantage, rounded to 0.1. Module evidence first: in a 2D
@@ -44,7 +45,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import clean, config, memory
+from . import clean, config, memory, traces
 from .instrument import DWAVE_A, NCOL, NROW, TRACE_ROW, WAVE0_A
 
 HALF_FIT = 8              # columns on each side of the line that are fitted
@@ -110,6 +111,10 @@ def fit_frame(job):
             for c in cl:
                 if c == f:
                     opts[c] = [(ST, float(TRACE_ROW), T_SPEC)]
+                elif c in src and traces.enabled():
+                    s = src[c]
+                    opts[c] = [(s.stamp, float(TRACE_ROW + dr[0]), ((m == "B", None),))
+                               for m, cn, dr in traces.copies(f, c, [xf]) if s.cov[0] - 3 <= cn[0] <= s.cov[1] + 3]
                 elif c in src:
                     s = src[c]
                     opts[c] = [(s.stamp, float(TRACE_ROW + s.dy), spec)

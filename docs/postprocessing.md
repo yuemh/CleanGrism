@@ -203,7 +203,8 @@ Without a match, it would be counted twice.
 
 For every line of A and every neighbour B within 8 rows that has a 2D spectrum:
 
-1. **Predicted column.** The copy lies in B's 2D at A's column − dx (module A) or + dx (module B).
+1. **Predicted column.** The copy lies in B's 2D at A's column − dx (module A) or + dx (module B). With a trace
+   model (below), the copy's column and its row come from both objects' curved traces instead.
 2. **Sighting.** B's 2D has a Step-2 candidate with calibrated S/N > 5 within 3 columns of that column.
 3. **Identical flux.** In each object's own 2D, sum `LINE2D` over its own trace (rows 12–18) and the line's columns
    ± 5, after subtracting each row's median 8–30 columns away. Divide each flux by the grism response at its
@@ -218,6 +219,15 @@ agree within 10%), and the sighting makes chance matches rare. The 10% limit is 
 same sky aperture measured in two 2D spectra.
 
 **Module hint.** When the count rates agree under only one hypothesis, that hypothesis names the original line.
+
+**Trace geometry (optional).** Constant offsets ignore that spectral traces are tilted and curved, and differently so
+at different detector positions. With a `[trace]` model ([inputs.md](inputs.md)), every object's trace is known in
+every exposure: the detector coordinates along and across the dispersion at each column of its 2D. In an exposure
+that A and B share, at column c of A's 2D A's trace is at detector position along_A(c). B's trace reaches the same
+detector position at column c_B of B's own 2D, and there it is across_B(c_B) − across_A(c) pixels from A's trace.
+So B's light appears in A's 2D at row 15 + across_B(c_B) − across_A(c), with the wavelength of B's column c_B. The
+positions are averaged over the shared exposures of each module, as the 2D spectra average their exposures. Steps 4
+and 5 then use these positions for the copy column, the row of each claimant's line image and the coverage check.
 
 ## 9. Step 5 — Decide ownership
 

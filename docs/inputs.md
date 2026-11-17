@@ -64,6 +64,28 @@ on the object. Its pixel scale must equal `CUTOUT_PIX` in `instrument.py` (0.03 
 cutout pixels are converted to grism pixels with it. The image units do not matter except that `background` must be
 in the same units.
 
+## Trace model (optional)
+
+Each object's 2D spectrum is cut along its own spectral trace, which is tilted and curved, and differently so at
+different detector positions. To place a neighbour's light correctly in a target's 2D (the identity and ownership
+steps), the pipeline can use every object's trace in every exposure: the detector coordinates along and across the
+dispersion at each column of its 2D. These come from one function per instrument in
+`src/grism_postproc/trace_models.py`: `model(coefficients, x0, y0, module, wave) -> (along, across)`, evaluated at the
+object's direct-image position in each exposure (`STATS` `x0`, `y0`, `module`). The configuration names the model and
+the folder of its coefficient files:
+
+```toml
+[trace]
+model = "nircam_grismr"                    # F. Sun's NIRCam GRISMR polynomials (used for EIGER and ASPIRE)
+calibration = "/path/to/FSun_cal"          # DISPL_mod{A,B}_grismR.dat and DISP_F322W2_mod{A,B}_grismR.dat
+options = {dispersion_filter = "F322W2"}
+```
+
+For another grism, add a model function and its coefficient loader to `trace_models.MODELS`; nothing else changes.
+The traces of all objects in one exposure must be in the same detector frame, which is what makes the detector
+rotation and the dispersion direction implicit. Without a `[trace]` section the pipeline uses constant offsets
+(catalogue positions, or the exposure tables for one-module targets).
+
 ## Instrument constants
 
 `src/grism_postproc/instrument.py` holds the constants of the products above: `NROW`, `NCOL`, `TRACE_ROW`,

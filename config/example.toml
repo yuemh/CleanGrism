@@ -38,5 +38,10 @@ catalogue_features = []    # optional object-table columns added to the ranker's
 [catalogue]
 copy_columns = []          # object-table columns copied unchanged into the final objects table
 
+# [trace]                  # optional: place neighbours along curved traces (identity and ownership; traces.py)
+# model = "nircam_grismr"  # a model of trace_models.MODELS: detector trace of an object from its STATS x0, y0
+# calibration = "FSun_cal" # folder with the model's coefficient files
+# options = {dispersion_filter = "F322W2"}
+
 [output_columns]           # optional renaming of output columns: pipeline name = "output name"
 # status = "line_status"

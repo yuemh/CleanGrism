@@ -52,6 +52,9 @@ def load(path):
     cfg.setdefault("ranker", {}).setdefault("catalogue_features", [])
     cfg["ranker"].setdefault("fold", "")
     cfg.setdefault("catalogue", {}).setdefault("copy_columns", [])
+    trace = cfg.setdefault("trace", {})
+    if "calibration" in trace:
+        trace["calibration"] = str((base / trace["calibration"]).resolve())
     cfg.setdefault("output_columns", {})
     cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the physical memory (memory.py)
     cfg["path"] = str(path)
