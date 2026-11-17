@@ -48,7 +48,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, finder, images, scene
+from . import config, finder, images, memory, scene
 from .instrument import DWAVE_A, TRACE_ROWS, WAVE0_A
 
 GRID = (WAVE0_A, DWAVE_A)   # A: wavelength of column 0 and step, exact (integer columns stay exact)
@@ -297,6 +297,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     tables = select_lines(a.config, a.candidates, a.scores, a.clean, a.negate, a.workers)
     a.output_dir.mkdir(parents=True)
     for name, t in zip(("lines", "anchors", "objects", "passed_cuts"), tables[:4]):

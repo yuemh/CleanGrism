@@ -53,6 +53,7 @@ def load(path):
     cfg["ranker"].setdefault("fold", "")
     cfg.setdefault("catalogue", {}).setdefault("copy_columns", [])
     cfg.setdefault("output_columns", {})
+    cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the physical memory (memory.py)
     cfg["path"] = str(path)
     return cfg
 

@@ -59,7 +59,7 @@ import numpy as np
 import pandas as pd
 from scipy import ndimage, signal
 
-from . import config, images
+from . import config, images, memory
 from .instrument import C_KMS, DWAVE, TRACE_ROWS
 
 FWHMS = (0.0, 300.0, 1000.0)      # km/s: velocity FWHMs of the scan's line images
@@ -349,6 +349,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     out, errors = find(a.config, a.calibration, a.ids, a.negate, a.source, a.workers)
     a.output_dir.mkdir(parents=True)
     out.to_parquet(a.output_dir / "candidates.parquet", index=False)

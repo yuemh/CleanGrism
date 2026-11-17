@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, images, redshift
+from . import config, images, memory, redshift
 from .instrument import TRACE_ROW, TRACE_ROWS
 
 EDGE = 20                 # columns: template half width 15 + fit margin 5
@@ -101,6 +101,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     cfg, obj = config.setup(a.config)
     d = vetoes(cfg["path"], pd.read_parquet(a.lines), obj.mag, a.workers)
     a.output_dir.mkdir(parents=True)

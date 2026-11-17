@@ -20,7 +20,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import calibrate, catalogue, clean, config, finder, identity, lines, ownership, ranker, redshift, vetoes
+from . import (calibrate, catalogue, clean, config, finder, identity, lines, memory, ownership, ranker, redshift,
+               vetoes)
 
 
 def stages(cfg, out, workers, ids, use_ranker):
@@ -66,6 +67,7 @@ def main(argv=None) -> int:
         print("--ranker needs torch and tabicl in this environment (pip install .[ranker])", file=sys.stderr)
         return 1
     cfg = config.load(a.config)                                      # fail early on a bad configuration or table
+    memory.guard(cfg["run"]["max_memory_gb"])
     optional = [cfg.get("calibrate", {}).get("pool", ""), cfg["ranker"]["fold"]]
     config.objects(cfg, [c for c in optional if c] + cfg["ranker"]["catalogue_features"]
                    + cfg["catalogue"]["copy_columns"])

@@ -44,7 +44,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import clean, config
+from . import clean, config, memory
 from .instrument import DWAVE_A, NCOL, NROW, TRACE_ROW, WAVE0_A
 
 HALF_FIT = 8              # columns on each side of the line that are fitted
@@ -247,6 +247,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     cfg, _ = config.setup(a.config)
     feats = pd.read_parquet(a.clean / "features.parquet", columns=["id", "col_lo", "col_hi", "peak_snr", "on_trace",
                                                                      "best_N"])

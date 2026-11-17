@@ -52,7 +52,7 @@ from astropy.io import fits
 from scipy import ndimage
 from scipy.optimize import nnls
 
-from . import bands, config, scene
+from . import bands, config, memory, scene
 from .instrument import NCOL, NROW, TRACE_ROW as TRACE
 from .streaks import remove as remove_streaks
 
@@ -403,6 +403,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     cfg, obj = config.setup(a.config)
     ids = pd.read_csv(a.ids).id.tolist() if a.ids else obj.index[obj.target & (obj.spectrum_2d != "")].tolist()
     feats = clean(cfg["path"], ids, a.output_dir, a.workers, a.full)

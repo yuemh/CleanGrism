@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config, finder, images
+from . import config, finder, images, memory
 
 NULL_OBJECTS = 2000       # targets sampled for the noise scale
 EVERY = 15                # columns between noise samples (beyond the S/N curve's correlation length)
@@ -70,6 +70,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     out, errors = calibrate(a.config, a.workers)
     a.output_dir.mkdir(parents=True)
     out.to_parquet(a.output_dir / "noise.parquet", index=False)

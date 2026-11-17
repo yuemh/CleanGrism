@@ -55,7 +55,9 @@ python -m grism_postproc.run --config my.toml --workers 8 --output-dir runs/firs
 python -m grism_postproc.run --config my.toml --workers 8 --ranker --output-dir runs/with_ranker  # as production
 ```
 
-Every command refuses to overwrite an existing output folder. `--resume` continues a run after its last finished
+Every command refuses to overwrite an existing output folder and stops itself, killing its workers, if the run uses
+more memory than `[run] max_memory_gb` (default: half of the machine's memory) or the machine has less than 10% of
+its memory free (`memory.py`). `--resume` continues a run after its last finished
 stage. `--ids ids.csv` (a CSV with column `id`) restricts the run to some targets for a test; lines are then linked
 only between targets in the list. The final tables are in `runs/first/catalogue/`. Its `README.md` describes every
 column; [docs/outputs.md](docs/outputs.md) gives the same descriptions.

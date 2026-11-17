@@ -40,7 +40,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, memory
 from .instrument import DWAVE_A, WAVE0_A
 
 TOL = 3.0                 # columns between an observed line and a predicted one
@@ -180,6 +180,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     _, obj = config.setup(a.config)
     O, out, control = redshifts(pd.read_parquet(a.lines), obj.mag)
     a.output_dir.mkdir(parents=True)

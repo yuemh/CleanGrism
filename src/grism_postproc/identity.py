@@ -38,7 +38,7 @@ import numpy as np
 import pandas as pd
 from astropy.io import fits
 
-from . import config, scene
+from . import config, memory, scene
 from .instrument import DWAVE, EXT, NCOL, TRACE_ROW, WAVE0
 
 DY_MAX = 8.0              # rows: largest row offset of a neighbour whose line can reach the target's trace
@@ -161,6 +161,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     cfg, _ = config.setup(a.config)
     lines = pd.read_parquet(a.lines, columns=["id", "line_id", "column"])
     d = pairs(cfg["path"], lines, pd.read_parquet(a.candidates, columns=["id", "column", "cal"]), a.workers)

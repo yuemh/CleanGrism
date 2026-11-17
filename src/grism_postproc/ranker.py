@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import config
+from . import config, memory
 
 MEASURES = ["cal", "local_sig", "scatter_cal", "row0_ratio", "abs_row_shift", "covered", "galaxy", "width_kms",
             "broad_gain", "peak_fwhm", "dip", "dip_ratio", "dip_width", "abs_dip_offset", "n_pos", "n_pos3", "n_cand",
@@ -119,6 +119,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     out = rank(a.config, a.real, a.negated, a.full)
     a.output_dir.mkdir(parents=True)
     out.to_parquet(a.output_dir / "scores.parquet", index=False)

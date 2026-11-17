@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 from astropy.table import Table
 
-from . import config
+from . import config, memory
 
 LINE_COLS = {
     "line_id": "line identifier: id x 10 + rank",
@@ -126,6 +126,7 @@ def main(argv=None) -> int:
     if a.output_dir.exists():
         print(f"refusing to overwrite {a.output_dir}", file=sys.stderr)
         return 1
+    memory.guard(config.load(a.config)["run"]["max_memory_gb"])
     cfg = config.load(a.config)
     copy = list(cfg["catalogue"]["copy_columns"])
     _, obj = config.setup(a.config, extra=copy)
