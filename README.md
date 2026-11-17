@@ -46,7 +46,7 @@ The pipeline reads three kinds of input, described in [docs/inputs.md](docs/inpu
 
 The grid of the 2D spectra (31 × 901 pixels, trace on row 15, 10 Å per column from 3.1005 µm) and the pixel scales
 are constants in `src/grism_postproc/instrument.py`. Optionally, a trace model (`[trace]`; one function per instrument
-in `trace_models.py`) places neighbours along curved spectral traces in the identity and ownership steps.
+in `trace_models.py`) places neighbours along curved spectral traces in the cleaning, identity and ownership steps.
 
 ## Run
 

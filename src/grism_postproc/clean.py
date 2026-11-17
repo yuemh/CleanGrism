@@ -7,7 +7,8 @@ non-negative amount. Module-A exposures show a source as in its image, module-B 
 are never flipped. A 2D combining both modules is their mean: the target's own line image is both copies at the same
 column, weighted by each module's share of the exposures covering that column; a neighbour's line appears twice
 (module-A copy unmirrored at +dx columns, module-B copy mirrored at -dx), so each neighbour tries both copies and keeps
-the better.
+the better. With a trace model ([trace], traces.py), each copy's row and the neighbour's own column at the feature come
+from the curved traces instead (scene.load), and so do the neighbours' rows in steps 0 and 4.
 0. Streaks from bright stars (streaks.py): for every catalogue star brighter than 16 mag within 300 rows across and
    1500 columns along the dispersion, a test compares the 2D summed along the star's predicted streak lines with the
    same sums along mirror-image lines of the same 2D; where it detects streaks, a periodic streak model fitted without
@@ -52,7 +53,7 @@ from astropy.io import fits
 from scipy import ndimage
 from scipy.optimize import nnls
 
-from . import bands, config, memory, scene
+from . import bands, config, memory, scene, traces
 from .instrument import NCOL, NROW, TRACE_ROW as TRACE
 from .streaks import remove as remove_streaks
 
@@ -77,9 +78,11 @@ ROWS, ALLCOLS = np.arange(NROW), np.arange(NCOL)
 
 def load(t, keep=None):
     """Target t's scene (scene.load) with its neighbours brighter than BRIGHT_MAG (or those for which keep(id) is
-    true), and its per-column module-A share when it has exposures of both modules (wA_col, else None)."""
+    true), placed along curved traces with a trace model, and its per-column module-A share when it has exposures of
+    both modules (wA_col, else None)."""
     mags = config.OBJ.mag
-    inp = scene.load(t, keep=keep or (lambda i: mags.get(i, np.nan) <= BRIGHT_MAG))
+    inp = scene.load(t, keep=keep or (lambda i: mags.get(i, np.nan) <= BRIGHT_MAG),
+                     copies=traces.copies if traces.enabled() else None)
     inp["wA_col"] = scene.module_a_share(inp["T"]["path"]) if inp["T"]["module"] == "mixed" else None
     return inp
 
@@ -120,12 +123,16 @@ def bases(stamp, CD, cols, row0, xcen, spec):
 def neighbour_copies(s, xcen, mirror, wA):
     """The copies of neighbour s's line that a feature at column xcen can be, in a 2D of module B only (mirror) or with
     per-column module-A share wA (None for one module): (spec, column offset e = feature column minus the neighbour's
-    own column, label)."""
-    if wA is None:
-        return [(((mirror, None),), (-1.0 if mirror else 1.0) * s.dx, "")]
+    own column, row offset, label); with a trace model, e and the row offset of each copy at xcen."""
     k = int(np.clip(round(xcen), 0, NCOL - 1))
-    return ([(((False, None),), float(s.dx), " [module-A copy]")] if wA[k] > 0 else []) + \
-           ([(((True, None),), -float(s.dx), " [module-B copy]")] if wA[k] < 1 else [])
+    if s.copies is not None:
+        return [(((m == "B", None),), xcen - float(np.interp(xcen, ALLCOLS, cn)), float(np.interp(xcen, ALLCOLS, dr)),
+                 "" if wA is None else f" [module-{m} copy]") for m, cn, dr, _ in s.copies
+                if wA is None or (wA[k] > 0 if m == "A" else wA[k] < 1)]
+    if wA is None:
+        return [(((mirror, None),), (-1.0 if mirror else 1.0) * s.dx, s.dy, "")]
+    return ([(((False, None),), float(s.dx), s.dy, " [module-A copy]")] if wA[k] > 0 else []) + \
+           ([(((True, None),), -float(s.dx), s.dy, " [module-B copy]")] if wA[k] < 1 else [])
 
 
 def fit_shape(bases_, R, w, use):
@@ -227,10 +234,11 @@ def clean_object(t, inp, L):
         # each neighbour's best copy and shape; it counts only if most of its line image falls in the fit
         cands = []
         for s in inp["sources"]:
-            row0, pick = float(TRACE + s.dy), None
-            for spec, e, tag in neighbour_copies(s, xc, mirror, wA):
+            pick = None
+            for spec, e, dy, tag in neighbour_copies(s, xc, mirror, wA):
                 if not (s.cov[0] - 3 <= xc - e <= s.cov[1] + 3):      # its spectrum must cover the feature
                     continue
+                row0 = float(TRACE + dy)
                 bs = bases(s.stamp, ST.CD, cols, row0, xc, spec)
                 b = fit_shape(bs, D, w, use) if bs else None
                 if b is None or np.sum(np.clip(b[2], 0, None)) < IN_WINDOW_FRAC * np.sum(
@@ -238,8 +246,8 @@ def clean_object(t, inp, L):
                     continue
                 if pick is None or b[0] < pick["c2"]:
                     pick = dict(c2=b[0], img=b[2], par=b[3], bases=bs, stamp=s.stamp, row0=row0, spec=spec,
-                                row=s.id, close=abs(s.dy) < CLOSE_DY,
-                                label=f"{s.id}{tag} (dy {s.dy:+.1f}, {mags[s.id]:.1f} mag)")
+                                row=s.id, close=abs(dy) < CLOSE_DY,
+                                label=f"{s.id}{tag} (dy {dy:+.1f}, {mags[s.id]:.1f} mag)")
             if pick is not None:
                 cands.append(pick)
         cands.sort(key=lambda c: c["c2"])

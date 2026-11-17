@@ -45,7 +45,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import clean, config, memory, traces
+from . import clean, config, memory
 from .instrument import DWAVE_A, NCOL, NROW, TRACE_ROW, WAVE0_A
 
 HALF_FIT = 8              # columns on each side of the line that are fitted
@@ -111,14 +111,10 @@ def fit_frame(job):
             for c in cl:
                 if c == f:
                     opts[c] = [(ST, float(TRACE_ROW), T_SPEC)]
-                elif c in src and traces.enabled():
-                    s = src[c]
-                    opts[c] = [(s.stamp, float(TRACE_ROW + dr[0]), ((m == "B", None),))
-                               for m, cn, dr in traces.copies(f, c, [xf]) if s.cov[0] - 3 <= cn[0] <= s.cov[1] + 3]
                 elif c in src:
                     s = src[c]
-                    opts[c] = [(s.stamp, float(TRACE_ROW + s.dy), spec)
-                               for spec, e, _ in clean.neighbour_copies(s, xf, mirror, wA)
+                    opts[c] = [(s.stamp, float(TRACE_ROW + dy), spec)
+                               for spec, e, dy, _ in clean.neighbour_copies(s, xf, mirror, wA)
                                if s.cov[0] - 3 <= xf - e <= s.cov[1] + 3]
             rows = np.zeros(NROW, bool)
             for ops in opts.values():

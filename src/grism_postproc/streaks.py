@@ -14,7 +14,8 @@ predicted number of rows apart (7-12 rows here).
    done.
 2. Detection, per fan. S/N image of the 2D without the left-out rows (the span of the target's protected rows, from
    clean.target_rows, and the rows within NEIGHBOUR_ROWS of a neighbour whose continuum S/N exceeds
-   NEIGHBOUR_SNR, whose residual spectrum would otherwise be taken for streaks) and invalid pixels. Each row is divided
+   NEIGHBOUR_SNR, at the columns it covers, whose residual spectrum would otherwise be taken for streaks) and invalid
+   pixels. Each row is divided
    by the robust scatter of its pixels (the weights' noise is not exact in every row); compact pixels
    (|S/N| > DETECT_CLIP) are left out and a running median of ROW_FILTER columns is subtracted along each row
    (row-to-row levels would look like nearly horizontal lines). Fan coordinate of a pixel:
@@ -117,7 +118,8 @@ def left_out_rows(sources, protected):
     rows = (ROWS >= lo) & (ROWS <= hi)
     for s in sources:
         if float(s.cont_snr) > NEIGHBOUR_SNR:
-            rows |= np.abs(ROWS - s.row) <= NEIGHBOUR_ROWS
+            for dy, cov in s.row_offsets():          # its rows at the columns it covers (one row without a trace model)
+                rows |= np.abs(ROWS[:, None] - (TRACE + dy[cov])[None, :]).min(1) <= NEIGHBOUR_ROWS
     return rows
 
 

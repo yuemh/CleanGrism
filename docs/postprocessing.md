@@ -71,7 +71,10 @@ with every feature.
 **Neighbours.** Catalogued objects of the same field within 0.02°, brighter than 26.5 mag, whose trace reaches the 2D
 spectrum (|dy| ≤ 17 rows, |dx| < 905 columns). When the target was observed in one module only, a neighbour's offset
 comes from the exposure tables (the mean detector offset over the shared exposures); otherwise it comes from the
-catalogue positions.
+catalogue positions. With a trace model (Step 4, *Trace geometry*), each neighbour is placed along the curved traces
+instead: at every column of the target's 2D, its own column and its row come from both objects' traces, per module,
+and it is kept at the columns where its spectrum has data and its row is within 17 rows. Its line images (method
+step 3), its continuum profile (step 5) and the rows left out of the streak test (step 1) then follow its trace.
 
 **Method.**
 
@@ -226,8 +229,9 @@ every exposure: the detector coordinates along and across the dispersion at each
 that A and B share, at column c of A's 2D A's trace is at detector position along_A(c). B's trace reaches the same
 detector position at column c_B of B's own 2D, and there it is across_B(c_B) − across_A(c) pixels from A's trace.
 So B's light appears in A's 2D at row 15 + across_B(c_B) − across_A(c), with the wavelength of B's column c_B. The
-positions are averaged over the shared exposures of each module, as the 2D spectra average their exposures. Steps 4
-and 5 then use these positions for the copy column, the row of each claimant's line image and the coverage check.
+positions are averaged over the shared exposures of each module, as the 2D spectra average their exposures. Steps 1,
+4 and 5 then use these positions: for the copy column, the row of each neighbour's or claimant's line image and the
+coverage check, and in Step 1 also for the neighbours' continuum profiles and the rows left out of the streak test.
 
 ## 9. Step 5 — Decide ownership
 
@@ -330,9 +334,9 @@ Both are written as Parquet, CSV and FITS. Every column is described in [outputs
 - The reference labels are not truth: [O III] 5008 is very likely real, the 4959 line may be undetected, and some
   objects have a single line.
 - Most shared lines stay ambiguous.
-- Neighbours far along the dispersion are placed at the catalogue row offset, which can be wrong by 1–3 rows because
-  the traces curve: for neighbours more than 450 columns away, only 20% of their lines land within one row of the
-  prediction.
+- Without a trace model, neighbours far along the dispersion are placed at the catalogue row offset, which can be
+  wrong by 1–3 rows because the traces curve: for neighbours more than 450 columns away, only 20% of their lines land
+  within one row of the prediction.
 - The vetoes remove only clear artifacts. In a blind check, about 28% of the kept lines in development fields were
   junk (residuals of bright continua, weak features).
 - The method was developed and checked on NIRCam F356W GRISMR data only.

@@ -1,10 +1,10 @@
-"""Trace geometry (traces.py) with a toy trace model whose answer is known exactly."""
+"""Trace geometry (traces.py) with toy trace models whose answers are known exactly."""
 import numpy as np
 
 import synthetic
-from grism_postproc import config, traces
-from grism_postproc.instrument import DWAVE, WAVE0
-from grism_postproc.scene import K_DISP_MODULE
+from grism_postproc import bands, clean, config, traces
+from grism_postproc.instrument import DWAVE, NCOL, TRACE_ROW, WAVE0
+from grism_postproc.scene import K_DISP_MODULE, Source
 
 CURVE = 2e-6              # rows per detector pixel^2: curvature of the toy trace around the object's own position
 
@@ -13,6 +13,12 @@ def toy(coefficients, x0, y0, module, wave):
     """A trace one detector pixel per 1/K_DISP columns along x, curving across as CURVE (x - x0)^2."""
     along = x0 + (np.asarray(wave) - WAVE0) / DWAVE / K_DISP_MODULE[module]
     return along, y0 + CURVE * (along - x0) ** 2
+
+
+def straight(coefficients, x0, y0, module, wave):
+    """A straight trace along x, 1/K_DISP detector pixels per column: the geometry of the constant offsets."""
+    along = x0 + (np.asarray(wave) - WAVE0) / DWAVE / K_DISP_MODULE[module]
+    return along, np.full(along.shape, float(y0))
 
 
 def test_copies_of_a_neighbour(tmp_path, monkeypatch):
@@ -30,3 +36,37 @@ def test_copies_of_a_neighbour(tmp_path, monkeypatch):
     assert np.allclose(col, x - synthetic.DX)
     assert np.allclose(row, synthetic.DY + CURVE * (b ** 2 - a ** 2))
     traces.stats.cache_clear()
+
+
+def test_straight_traces_reproduce_the_constant_offsets(tmp_path, monkeypatch):
+    # with straight traces the neighbour is DX columns and DY rows away everywhere, as the exposure tables say, so the
+    # cleaning of both objects must not change
+    cfg, truth = synthetic.make(tmp_path)
+    config.setup(cfg)
+    traces.stats.cache_clear()
+    runs = []
+    for model in (None, "straight"):
+        if model:
+            monkeypatch.setitem(config.CFG, "trace", {"model": model})
+            monkeypatch.setattr(traces, "model", lambda: (straight, None))
+        runs.append({})
+        for t in (truth["emitter"], truth["neighbour"]):
+            inp = clean.load(t)
+            assert [s.copies is not None for s in inp["sources"]] == [model is not None]
+            runs[-1][t] = clean.clean_object(t, inp, np.nan_to_num(inp["T"]["L"]))
+    for t, a in runs[0].items():
+        b = runs[1][t]
+        assert [f["decision"] for f in a["feats"]] == [f["decision"] for f in b["feats"]]
+        assert np.array_equal(a["decision"], b["decision"]) and np.allclose(a["clean"], b["clean"], rtol=0, atol=1e-9)
+    traces.stats.cache_clear()
+
+
+def test_continuum_profile_follows_the_trace():
+    # a neighbour whose row offset runs from -5 to +5 along the 2D: its continuum profile peaks on that row
+    dr = np.linspace(-5.0, 5.0, NCOL)
+    cov = np.ones(NCOL, bool)
+    curved = Source(1, np.nan, np.nan, (lambda x: np.exp(-0.5 * x ** 2),), cov, (0, NCOL - 1), 10.0, None,
+                    [("A", np.arange(NCOL, dtype=float), dr, cov)])
+    [b] = bands.source_basis([curved], {1: 20.0})
+    [(P, covered)] = b["copies"]
+    assert covered.all() and (np.abs(P.argmax(0) - (TRACE_ROW + dr)) <= 0.5).all()

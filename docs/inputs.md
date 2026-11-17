@@ -67,8 +67,8 @@ in the same units.
 ## Trace model (optional)
 
 Each object's 2D spectrum is cut along its own spectral trace, which is tilted and curved, and differently so at
-different detector positions. To place a neighbour's light correctly in a target's 2D (the identity and ownership
-steps), the pipeline can use every object's trace in every exposure: the detector coordinates along and across the
+different detector positions. To place a neighbour's light correctly in a target's 2D (the cleaning, identity and
+ownership steps), the pipeline can use every object's trace in every exposure: the detector coordinates along and across the
 dispersion at each column of its 2D. These come from one function per instrument in
 `src/grism_postproc/trace_models.py`: `model(coefficients, x0, y0, module, wave) -> (along, across)`, evaluated at the
 object's direct-image position in each exposure (`STATS` `x0`, `y0`, `module`). The configuration names the model and

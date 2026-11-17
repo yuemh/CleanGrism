@@ -15,8 +15,11 @@
    DY_MAX rows across the dispersion and MAX_DX columns along it). For a target observed in one module, their
    position in its 2D comes from the two products' exposure tables (STATS: mean detector offset over the shared
    exposures, times the module's dispersion scale K_DISP_MODULE); otherwise from the catalogue positions and the
-   target's cutout WCS. Each neighbour keeps its stamp, its row profile (the stamp summed along the dispersion), the
-   columns of the target's 2D its spectrum covers and its continuum S/N.
+   target's cutout WCS. With a trace model (load's copies: traces.copies), each neighbour is instead placed along the
+   curved traces: per module copy, its own column and its row offset at every column of the target's 2D; it is kept
+   where its spectrum covers its own column and the row offset is at most DY_MAX (objects within DY_MAX + TRACE_MARGIN
+   rows by catalogue offset are tried). Each neighbour keeps its stamp, its row profile (the stamp summed along the
+   dispersion), the columns of the target's 2D its spectrum covers and its continuum S/N.
 The geometry and stamps are those of the deblending code the cleaning was developed with (deblend_core, stamps,
 continuum_residual and scene_model of explore/ownership/deblend_runs/v4scratch_r8e_dev_v1/code); only the parts the
 cleaning uses are kept, with the same arithmetic.
@@ -38,12 +41,14 @@ from .instrument import CUT_PER_GRISM, DWAVE, EXT, IMAGE_HDU, K_DISP, NCOL, NROW
 NEIGHBOUR_BOX = 0.02          # deg: neighbours searched within this offset in RA and Dec
 DY_MAX = 17.0                 # rows: farthest neighbour across the dispersion
 STATS_MARGIN = 4.0            # rows: neighbours searched this much farther when exposure tables give the geometry
+TRACE_MARGIN = 10.0           # rows: and when traces do (catalogue rows differ from trace rows by up to 7 rows)
 MAX_DX = 905.0                # columns: farthest neighbour along the dispersion (beyond, it misses the 2D)
 K_DISP_MODULE = {"A": 0.9764, "B": 0.9789}   # 2D columns per detector pixel of offset, per module
 MARKER_RADIUS = 3.0 / 3600    # deg: catalogued sources within this offset split the stamp's segment
 SAME_PX = 4.0                 # cutout pixels: markers this close to the object are the object itself
 FALLBACK_SIGMA = 1.7          # cutout pixels: Gaussian of an object undetected in its own cutout
 ROWS = np.arange(NROW, dtype=float)
+COLS = np.arange(NCOL, dtype=float)
 
 
 def read_product(path):
@@ -304,8 +309,9 @@ def spans(lo, hi, dx, wA):
 
 @dataclass
 class Source:
-    """A neighbour in the target's 2D: offsets (dx columns, dy rows), row profile functions, covered target columns,
-    coverage of its own 2D, continuum S/N and stamp."""
+    """A neighbour in the target's 2D: offsets (dx columns, dy rows; NaN with a trace model), row profile functions,
+    covered target columns, coverage of its own 2D, continuum S/N, stamp and, with a trace model, its copies
+    [(module, own column, row offset, covered)], each an array over the target's columns."""
     id: int
     dx: float
     dy: float
@@ -314,15 +320,19 @@ class Source:
     cov: tuple
     cont_snr: float
     stamp: Stamp
+    copies: list = None
 
-    @property
-    def row(self):
-        return TRACE_ROW + self.dy
+    def row_offsets(self):
+        """[(row offset at each target column, covered target columns)]: one per copy, or dy everywhere."""
+        if self.copies is None:
+            return [(np.full(NCOL, self.dy), self.cols)]
+        return [(dr, cov) for _, _, dr, cov in self.copies]
 
 
-def load(t, keep=None):
+def load(t, keep=None, copies=None):
     """Scene of target t (step 1-3): its product T (with path and module), stamp ST, row profile functions tgp and
-    neighbours (Source list; with keep, only the ids for which keep(id) is true)."""
+    neighbours (Source list; with keep, only the ids for which keep(id) is true). copies: None for constant offsets,
+    or traces.copies to place the neighbours along curved traces."""
     tpath = config.OBJ.at[t, "spectrum_2d"]
     T = read_product(tpath)
     T["path"] = tpath
@@ -331,38 +341,50 @@ def load(t, keep=None):
     field = config.OBJ[config.OBJ.field == config.OBJ.at[t, "field"]]
     ST = make_stamp(t, field)
     tgp = profile_funcs(ST, ST.CD)
-    use_stats = T["module"] in ("A", "B")
+    use_stats = copies is None and T["module"] in ("A", "B")
+    share = {"A": T["wA"], "B": 1.0 - T["wA"]}
     srcs = []
-    for nr, dx, dy in neighbours(t, ST.CD, DY_MAX + (STATS_MARGIN if use_stats else 0.0)):
+    for nr, dx, dy in neighbours(t, ST.CD, DY_MAX + (TRACE_MARGIN if copies else STATS_MARGIN if use_stats else 0.0)):
         if keep is not None and not keep(nr):
             continue
         npath = config.OBJ.at[nr, "spectrum_2d"]
         if not npath:
             continue
         try:
+            cp = None
+            if copies:                               # module copies that come within DY_MAX rows somewhere
+                cp = [(m, cn, dr) for m, cn, dr in copies(t, nr, COLS)
+                      if share[m] > 0.05 and (np.abs(dr) <= DY_MAX).any()]
+                if not cp:
+                    continue
             N = read_product(npath)
             st_n = read_stats(npath) if use_stats else None
             SO = make_stamp(nr, field)
         except (OSError, KeyError, ValueError, IndexError) as exc:   # an unreadable neighbour is left out
             print(f"{t}: neighbour {nr} left out ({type(exc).__name__}: {exc})", flush=True)
             continue
-        if use_stats:
-            off = stats_offset(st_t, st_n)
-            if off is not None:
-                dx, dy = K_DISP_MODULE[T["module"]] * off[0], off[1]
-        if abs(dy) > DY_MAX or abs(dx) >= MAX_DX:
-            continue
         lo, hi = N["cov"]
-        if lo < 0:
-            continue
         cols = np.zeros(NCOL, bool)
-        for a, b, _, _ in spans(lo, hi, dx, T["wA"]):
-            a_, b_ = max(int(np.ceil(a)), 0), min(int(np.floor(b)), NCOL - 1)
-            if b_ >= a_:
-                cols[a_:b_ + 1] = True
-        if not cols.any():
+        if cp is not None:                           # each copy covers the columns where its own column is covered
+            cp = [(m, cn, dr, (cn >= lo) & (cn <= hi) & (np.abs(dr) <= DY_MAX)) for m, cn, dr in cp]
+            cp = [c for c in cp if c[3].any()]
+            for c in cp:
+                cols |= c[3]
+            dx = dy = np.nan
+        else:
+            if use_stats:
+                off = stats_offset(st_t, st_n)
+                if off is not None:
+                    dx, dy = K_DISP_MODULE[T["module"]] * off[0], off[1]
+            if abs(dy) > DY_MAX or abs(dx) >= MAX_DX:
+                continue
+            for a, b, _, _ in spans(lo, hi, dx, T["wA"]):
+                a_, b_ = max(int(np.ceil(a)), 0), min(int(np.floor(b)), NCOL - 1)
+                if b_ >= a_:
+                    cols[a_:b_ + 1] = True
+        if lo < 0 or not cols.any():
             continue
         csn = (N["cont"] * np.sqrt(N["w"]))[N["w"] > 0]
         srcs.append(Source(int(nr), float(dx), float(dy), profile_funcs(SO, ST.CD), cols, (lo, hi),
-                           float(np.median(csn)) if csn.size else 0.0, SO))
+                           float(np.median(csn)) if csn.size else 0.0, SO, cp))
     return {"id": int(t), "T": T, "ST": ST, "tgp": tgp, "sources": srcs}

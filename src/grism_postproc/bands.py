@@ -5,7 +5,8 @@ bands along its trace, and a smooth large-scale residual remains.
 1. Neighbours' continuum (neighbour_continuum_joint): per column, the continuum image C = SPEC2D - LINE2D is fitted
    with the target's own detection-band row profile (amount >= 0) and each bright neighbour's profile with its first
    two row derivatives (source_basis: the MAX_SOURCES brightest neighbours with magnitude <= MAGLIM and continuum S/N
-   >= MIN_CONT_SNR); C minus the target's term is the neighbours' continuum.
+   >= MIN_CONT_SNR), centred on the neighbour's row in that column (one row, or per module copy along its curved
+   trace with a trace model); C minus the target's term is the neighbours' continuum.
 2. Bands (band_model_simple): leftovers of the neighbours' continuum subtraction, modelled per column by the
    neighbours' continuum image and its two row derivatives with amounts predicted from the nearby columns, outside the
    target's rows and decided features, and filled across the target's rows from the rows just outside
@@ -27,18 +28,23 @@ TRACE = TRACE_ROW
 
 
 def source_basis(sources, mags):
-    """Bright neighbours whose continuum is detected (step 1): id, dy, magnitude, row profile (peak 1) and covered
-    target columns, brightest first; mags: magnitude by object id."""
+    """Bright neighbours whose continuum is detected (step 1), brightest first: id, magnitude and its copies, each a
+    row profile at every target column (peak 1 per column) with the target columns it covers; mags: magnitude by
+    object id."""
     out = []
     for s in sources:
         m = mags.get(s.id, np.nan)
         if not np.isfinite(m) or m > MAGLIM or s.cont_snr < MIN_CONT_SNR:
             continue
-        P = np.clip(np.asarray(s.prof[0](ROWS - (TRACE + s.dy)), float), 0, None)
-        if P.max() <= 0:
-            continue
-        out.append({"id": int(s.id), "dy": float(s.dy), "mag": float(m), "P": P / P.max(),
-                    "cols": np.asarray(s.cols, bool)})
+        copies = []
+        for dy, cov in s.row_offsets():
+            P = np.clip(np.asarray(s.prof[0](ROWS[:, None] - (TRACE + dy)[None, :]), float), 0, None)
+            peak = P.max(0)
+            cov = np.asarray(cov, bool) & (peak > 0)
+            if cov.any():
+                copies.append((P / np.where(peak > 0, peak, 1.0), cov))
+        if copies:
+            out.append({"id": int(s.id), "mag": float(m), "copies": copies})
     out.sort(key=lambda d: d["mag"])
     return out[:MAX_SOURCES]
 
@@ -52,17 +58,18 @@ def neighbour_continuum_joint(C, w, valid, prof_target, basis):
     PT = PT / PT.max() if PT.max() > 0 else PT
     comps = []
     for b in basis:
-        d1 = np.gradient(b["P"])
-        comps.append((b["cols"], [b["P"], d1, np.gradient(d1)]))
+        for P, cov in b["copies"]:
+            d1 = np.gradient(P, axis=0)
+            comps.append((cov, [P, d1, np.gradient(d1, axis=0)]))
     CT = np.zeros_like(C)
     for c in range(NCOL):
         ww = np.where(valid[:, c], w[:, c], 0.0)
         if (ww > 0).sum() < 8:
             continue
         cols_X = [PT]
-        for b, (cov, cc) in zip(basis, comps):
+        for cov, cc in comps:
             if cov[c]:
-                cols_X += cc
+                cols_X += [v[:, c] for v in cc]
         X = np.stack(cols_X, 1)
         A = X.T @ (X * ww[:, None])
         try:
