@@ -61,6 +61,11 @@ def load(path):
         trace["calibration"] = str((base / trace.get("calibration", "")).resolve())
         if not Path(trace["calibration"]).is_dir():
             raise ValueError(f"{path}: [trace] calibration folder {trace['calibration']} does not exist")
+    streaks = cfg.setdefault("streaks", {})
+    streaks.setdefault("model", "jwst_fans")
+    streaks.setdefault("options", {})
+    from . import streak_models                    # imported here: streak_models imports this module
+    streak_models.resolve(streaks["model"])        # an unknown model stops the run now, not object by object
     cfg.setdefault("output_columns", {})
     cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the memory the run may use (memory.py)
     cfg["path"] = str(path)

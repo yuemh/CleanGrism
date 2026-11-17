@@ -104,8 +104,9 @@ checked against a reference run before it is adopted (docs/validation.md). Lines
 
 ```
 src/grism_postproc/   instrument.py (grid constants), config.py (configuration, object table), images.py,
-                      scene.py (neighbours, stamps), streaks.py, bands.py, clean.py, calibrate.py, finder.py,
-                      ranker.py, lines.py, identity.py, ownership.py, vetoes.py, redshift.py, catalogue.py, run.py
+                      scene.py (neighbours, stamps), streaks.py, streak_models.py, bands.py, clean.py,
+                      calibrate.py, finder.py, ranker.py, lines.py, identity.py, ownership.py, vetoes.py,
+                      redshift.py, catalogue.py, run.py
 config/example.toml   configuration template
 docs/                 postprocessing (the method), inputs, outputs, validation
 examples/eiger_aspire object-table adapter and configuration of the production run

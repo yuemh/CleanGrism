@@ -9,10 +9,11 @@ column, weighted by each module's share of the exposures covering that column; a
 (module-A copy unmirrored at +dx columns, module-B copy mirrored at -dx), so each neighbour tries both copies and keeps
 the better. With a trace model ([trace], traces.py), each copy's row and the neighbour's own column at the feature come
 from the curved traces instead (scene.load), and so do the neighbours' rows in steps 0 and 4.
-0. Streaks from bright stars (streaks.py): for every catalogue star brighter than 16 mag within 300 rows across and
-   1500 columns along the dispersion, a test compares the 2D summed along the star's predicted streak lines with the
-   same sums along mirror-image lines of the same 2D; where it detects streaks, a periodic streak model fitted without
-   the target's protected rows is subtracted everywhere, and steps 1-5 run on the result.
+0. Streaks from bright stars, by the model named in [streaks] model (streak_models.py; replaceable). The default,
+   streaks.py: for every catalogue star brighter than 16 mag within 300 rows across and 1500 columns along the
+   dispersion, a test compares the 2D summed along the star's predicted streak lines with the same sums along
+   mirror-image lines of the same 2D; where it detects streaks, a periodic streak model fitted without the target's
+   protected rows is subtracted everywhere, and steps 1-5 run on the result.
 1. Features: regions of the 3x3-smoothed S/N map above GROW_SIG containing a SEED_SIG peak and >= MIN_PIX pixels.
    Not a line (left untouched): weaker than CONT_FRAC of the continuum underneath (SPEC2D - LINE2D), or longer than
    MAX_LINE_COLS columns.
@@ -55,7 +56,7 @@ from scipy.optimize import nnls
 
 from . import bands, config, memory, scene, traces
 from .instrument import NCOL, NROW, TRACE_ROW as TRACE
-from .streaks import remove as remove_streaks
+from .streak_models import remove as remove_streaks
 
 SEED_SIG, GROW_SIG, MIN_PIX = 7.0, 3.0, 8      # feature detection, in units of the smoothed map's noise
 CONT_FRAC, MAX_LINE_COLS = 0.10, 60           # not a line: weaker than 10% of the continuum underneath, or longer

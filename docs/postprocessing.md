@@ -84,7 +84,9 @@ step 3), its continuum profile (step 5) and the rows left out of the streak test
    of the periodic pattern is compared with the same sums along lines that converge on points with no star. Streaks
    are detected when the false-alarm score exceeds 8.8, just above the highest score among 168 control objects
    without bright stars. Detected streaks are fitted outside the target's rows (each streak with a smooth brightness
-   along its length, streaks one period apart tied together) and subtracted everywhere.
+   along its length, streaks one period apart tied together) and subtracted everywhere. This is the default streak
+   model; `[streaks] model` replaces it by another one with the same interface (`streak_models.py`,
+   [inputs.md](inputs.md)).
 2. **Features.** The S/N image (`LINE2D` × √`WHT2D`, rescaled so that pixels off the trace scatter by 1) is smoothed
    with a 3 × 3 box. A feature is a connected region above 3σ that contains a peak above 7σ and has at least 8 pixels;
    σ is the robust scatter of the smoothed image. A feature weaker than 10% of the continuum under it, or longer than

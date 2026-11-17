@@ -64,6 +64,20 @@ on the object. Its pixel scale must equal `CUTOUT_PIX` in `instrument.py` (0.03 
 cutout pixels are converted to grism pixels with it. The image units do not matter except that `background` must be
 in the same units.
 
+## Streak model (optional)
+
+Step 0 of the cleaning subtracts the diffraction streaks of bright stars with the model named in `[streaks] model`.
+The default, `jwst_fans` (`streaks.py`), is the NIRCam model validated on EIGER and ASPIRE; `none` subtracts nothing.
+Any function with the interface of `streak_models.py`, `model(t, module, sources, L, w, protected, **options) ->
+(streak image, info)`, can be named as `"package.module:function"`, so a new model can be tested and swapped in
+without changing the pipeline; `[streaks] options` are passed to it as keyword arguments. The name is checked when
+the configuration is read.
+
+```toml
+[streaks]
+model = "jwst_fans"
+```
+
 ## Trace model (optional)
 
 Each object's 2D spectrum is cut along its own spectral trace, which is tilted and curved, and differently so at
