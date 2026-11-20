@@ -38,10 +38,17 @@ catalogue_features = []    # optional object-table columns added to the ranker's
 [catalogue]
 copy_columns = []          # object-table columns copied unchanged into the final objects table
 
+# [instrument]             # optional: the 2D products' constants (instrument.INSTRUMENTS; docs/inputs.md)
+# name = "nircam_f356w_grismr"   # default; "roman_wfi_g150" for RomanXYZ coadds (then also response = "...")
+
 # [trace]                  # optional: place neighbours along curved traces (cleaning, identity, ownership)
 # model = "nircam_grismr"  # a model of trace_models.MODELS: detector trace of an object from its STATS x0, y0
 # calibration = "FSun_cal" # folder with the model's coefficient files
 # options = {dispersion_filter = "F322W2"}
+
+# [streaks]                # optional: the bright-star streak model of the cleaning (streak_models.py)
+# model = "jwst_fans"      # default (streaks.py); "none"; or "package.module:function" for a model under test
+# options = {}             # keyword arguments passed to that function
 
 [output_columns]           # optional renaming of output columns: pipeline name = "output name"
 # status = "line_status"

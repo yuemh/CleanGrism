@@ -25,12 +25,16 @@ from functools import lru_cache
 import numpy as np
 
 from . import config, scene, trace_models
-from .instrument import DWAVE, NCOL, WAVE0
+from . import instrument as inst
 
 EXTEND = 3                # the trace is evaluated on columns -NCOL .. 2 NCOL (EXTEND x the 2D's width)
 CACHE = 4096              # objects whose STATS rows each process keeps (a few kB each)
-COLS = np.arange(-NCOL, (EXTEND - 1) * NCOL, dtype=float)
 _MODEL = {}
+
+
+def cols():
+    """The extended column grid on which traces are evaluated: -NCOL .. (EXTEND - 1) NCOL."""
+    return np.arange(-inst.NCOL, (EXTEND - 1) * inst.NCOL, dtype=float)
 
 
 def enabled():
@@ -57,7 +61,7 @@ def stats(t):
 def exposures(t, names):
     """{exposure name: (module, along, across)} of object t's trace in the exposures names, on the columns COLS."""
     function, coefficients = model()
-    wave = WAVE0 + DWAVE * COLS
+    wave = inst.WAVE0 + inst.DWAVE * cols()
     st = stats(t)
     return {n: (st[n][0], *function(coefficients, st[n][1], st[n][2], st[n][0], wave)) for n in names}
 
@@ -68,11 +72,11 @@ def copies(t, n, x):
     shared = sorted(stats(t).keys() & stats(n).keys())
     et, en = exposures(t, shared), exposures(n, shared)
     x = np.asarray(x, float)
-    per_module = {}
+    per_module, grid = {}, cols()
     for name in shared:
         module, along_t, across_t = et[name]
         _, along_n, across_n = en[name]
         order = np.argsort(along_n)
-        cn = np.interp(np.interp(x, COLS, along_t), along_n[order], COLS[order])
-        per_module.setdefault(module, []).append((cn, np.interp(cn, COLS, across_n) - np.interp(x, COLS, across_t)))
+        cn = np.interp(np.interp(x, grid, along_t), along_n[order], grid[order])
+        per_module.setdefault(module, []).append((cn, np.interp(cn, grid, across_n) - np.interp(x, grid, across_t)))
     return [(m, np.mean([v[0] for v in vs], 0), np.mean([v[1] for v in vs], 0)) for m, vs in sorted(per_module.items())]

@@ -38,7 +38,7 @@ import numpy as np
 import pandas as pd
 
 from . import config, images, memory, redshift
-from .instrument import TRACE_ROW, TRACE_ROWS
+from . import instrument as inst
 
 EDGE = 20                 # columns: template half width 15 + fit margin 5
 STREAK, LIGHT = 0.6, 0.1  # flux share outside the light rows; light rows reach this share of the profile's peak
@@ -69,9 +69,9 @@ def measures(job):
     ok = np.isfinite(S) & np.isfinite(L) & np.isfinite(Wt) & (Wt > 0)
     L0, w = np.where(ok, L, 0.0), np.where(ok, Wt, 0.0)
     sn = L0 * np.sqrt(w)
-    data = np.flatnonzero(ok[TRACE_ROWS].any(0))
-    n = ok[TRACE_ROWS].sum(0)
-    cont = np.where(n > 0, (np.where(ok, S - L, 0.0) * np.sqrt(w))[TRACE_ROWS].sum(0) / np.sqrt(np.maximum(n, 1)),
+    data = np.flatnonzero(ok[inst.TRACE_ROWS].any(0))
+    n = ok[inst.TRACE_ROWS].sum(0)
+    cont = np.where(n > 0, (np.where(ok, S - L, 0.0) * np.sqrt(w))[inst.TRACE_ROWS].sum(0) / np.sqrt(np.maximum(n, 1)),
                     np.nan)
     try:
         prof = images.line_image(r, *images.image(r.image)).sum(1)
@@ -97,7 +97,7 @@ def measures(job):
             cl, cr = (np.nanmedian(v) if np.isfinite(v).any() else np.nan for v in (left, right))
             top = np.nanmax([abs(cl), abs(cr)])
             jump = float(abs(cl - cr) / top) if np.isfinite(top) and top >= CONT_MIN else 0.0
-            box = sn[TRACE_ROW - PIX // 2:TRACE_ROW + PIX // 2 + 1, max(c - PIX // 2, 0):c + PIX // 2 + 1]
+            box = sn[inst.TRACE_ROW - PIX // 2:inst.TRACE_ROW + PIX // 2 + 1, max(c - PIX // 2, 0):c + PIX // 2 + 1]
             pos = np.sort(np.clip(box, 0, None).ravel() ** 2)
             pixel = float(pos[-2:].sum() / pos.sum()) if pos.sum() > 0 else np.nan
             kept_share = survival(kept, line, c) if kept is not None else np.nan

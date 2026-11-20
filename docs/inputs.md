@@ -64,6 +64,20 @@ on the object. Its pixel scale must equal `CUTOUT_PIX` in `instrument.py` (0.03 
 cutout pixels are converted to grism pixels with it. The image units do not matter except that `background` must be
 in the same units.
 
+## Streak model (optional)
+
+Step 0 of the cleaning subtracts the diffraction streaks of bright stars with the model named in `[streaks] model`.
+The default, `jwst_fans` (`streaks.py`), is the NIRCam model validated on EIGER and ASPIRE; `none` subtracts nothing.
+Any function with the interface of `streak_models.py`, `model(t, module, sources, L, w, protected, **options) ->
+(streak image, info)`, can be named as `"package.module:function"`, so a new model can be tested and swapped in
+without changing the pipeline; `[streaks] options` are passed to it as keyword arguments. The name is checked when
+the configuration is read.
+
+```toml
+[streaks]
+model = "jwst_fans"
+```
+
 ## Trace model (optional)
 
 Each object's 2D spectrum is cut along its own spectral trace, which is tilted and curved, and differently so at
@@ -94,15 +108,35 @@ exist (the configuration's own folder will do) but is not read yet.
 
 ## Instrument constants
 
-`src/grism_postproc/instrument.py` holds the constants of the products above: `NROW`, `NCOL`, `TRACE_ROW`,
-`TRACE_ROWS` (the five trace rows of a 1D extraction), `WAVE0` and `DWAVE` (um), `GRISM_PIX` and `CUTOUT_PIX`
-(arcsec per pixel), `K_DISP` (2D columns per grism pixel of sky offset along the dispersion), `IMAGE_HDU` and the
-extension names `EXT`. `scene.K_DISP_MODULE` gives the 2D columns per detector pixel of offset for each module, and
-`data/grismr_response.csv` the grism response used to compare fluxes between 2D spectra. The method's constants
-(thresholds, line lists) are at the top of each stage module.
+`src/grism_postproc/instrument.py` holds the constants of the products above, one set per instrument
+(`INSTRUMENTS`): `NROW`, `NCOL`, `TRACE_ROW`, `TRACE_ROWS` (the five trace rows of a 1D extraction), `WAVE0` and
+`DWAVE` (um), `GRISM_PIX` and `CUTOUT_PIX` (arcsec per pixel), `K_DISP` (2D columns per grism pixel of sky offset
+along the dispersion), `K_DISP_MODULE` (2D columns per detector pixel of offset for each module), `ALONG` (the
+detector axis of the dispersion), `DEFAULT_MODULE` (the module of every exposure when `STATS` has no `module`
+column), `IMAGE_HDU` and the extension names `EXT`, `RESPONSE` (the grism response used to compare fluxes between 2D
+spectra; NIRCam: `data/grismr_response.csv`), `LAMBDA_C` and `LSF` (the finder's velocity-width scale and line spread
+function) and the neighbour search limits `NEIGHBOUR_BOX`, `DY_MAX` and `MAX_DX`. Every stage reads them at run time.
+The method's constants (thresholds, line lists) are at the top of each stage module.
+
+The configuration selects a set; NIRCam F356W GRISMR is the default, so a configuration without `[instrument]` runs
+as before. Single values can be overridden by their lower-case names; a `response` path is relative to the
+configuration file:
+
+```toml
+[instrument]
+name = "roman_wfi_g150"            # RomanXYZ coadds: 21 x 1000, trace on row 10, 10 A from 0.9505 um
+response = "roman_g150_response.csv"   # module, wavelength_um, relresponse (flux per count rate); not shipped
+cutout_pix = 0.1075                # arcsec per pixel of your image cutouts
+```
+
+`roman_wfi_g150` reads RomanXYZ's `spec_2d_*_comb.fits` as they are (`SPEC2D`, `LINE2D`, `WHT2D`, `STATS` without a
+`module` column: one roll angle, every exposure module A, no mirrored copies; G150 disperses along detector y). Its
+image cutouts must have their x axis along increasing wavelength and their y axis along the 2D rows, with a WCS. With
+several roll angles, run one configuration per roll on per-roll products. Use `[streaks] model = "none"`: the default
+streak model is NIRCam's.
 
 The method was developed and checked on NIRCam F356W GRISMR data. Other filters or instruments need these
-constants, the response file and the line sets (`lines.SETS`, `redshift.LIST`) changed, and the checks of
+constants, the response file and the line sets (`lines.SETS`, `redshift.LIST`) checked, and the checks of
 [validation.md](validation.md) repeated.
 
 ## Example: EIGER and ASPIRE

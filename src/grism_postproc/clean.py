@@ -9,10 +9,11 @@ column, weighted by each module's share of the exposures covering that column; a
 (module-A copy unmirrored at +dx columns, module-B copy mirrored at -dx), so each neighbour tries both copies and keeps
 the better. With a trace model ([trace], traces.py), each copy's row and the neighbour's own column at the feature come
 from the curved traces instead (scene.load), and so do the neighbours' rows in steps 0 and 4.
-0. Streaks from bright stars (streaks.py): for every catalogue star brighter than 16 mag within 300 rows across and
-   1500 columns along the dispersion, a test compares the 2D summed along the star's predicted streak lines with the
-   same sums along mirror-image lines of the same 2D; where it detects streaks, a periodic streak model fitted without
-   the target's protected rows is subtracted everywhere, and steps 1-5 run on the result.
+0. Streaks from bright stars, by the model named in [streaks] model (streak_models.py; replaceable). The default,
+   streaks.py: for every catalogue star brighter than 16 mag within 300 rows across and 1500 columns along the
+   dispersion, a test compares the 2D summed along the star's predicted streak lines with the same sums along
+   mirror-image lines of the same 2D; where it detects streaks, a periodic streak model fitted without the target's
+   protected rows is subtracted everywhere, and steps 1-5 run on the result.
 1. Features: regions of the 3x3-smoothed S/N map above GROW_SIG containing a SEED_SIG peak and >= MIN_PIX pixels.
    Not a line (left untouched): weaker than CONT_FRAC of the continuum underneath (SPEC2D - LINE2D), or longer than
    MAX_LINE_COLS columns.
@@ -54,8 +55,8 @@ from scipy import ndimage
 from scipy.optimize import nnls
 
 from . import bands, config, memory, scene, traces
-from .instrument import NCOL, NROW, TRACE_ROW as TRACE
-from .streaks import remove as remove_streaks
+from . import instrument as inst
+from .streak_models import remove as remove_streaks
 
 SEED_SIG, GROW_SIG, MIN_PIX = 7.0, 3.0, 8      # feature detection, in units of the smoothed map's noise
 CONT_FRAC, MAX_LINE_COLS = 0.10, 60           # not a line: weaker than 10% of the continuum underneath, or longer
@@ -73,7 +74,6 @@ SURFACE = (15.0, 4.0, 3.0)                    # spline knots in columns, knots i
 SURFACE_PROTECT = 0.02                        # surface: rows where the target's line image reaches 2% of its peak
 DECISIONS = {0: "none", 1: "subtract", 2: "target", 3: "unmodelled", 4: "ambiguous", 5: "untouched", 6: "blended"}
 CODE = {name: code for code, name in DECISIONS.items()}
-ROWS, ALLCOLS = np.arange(NROW), np.arange(NCOL)
 
 
 def load(t, keep=None):
@@ -96,9 +96,10 @@ def target_rows(inp):
     """The target's row profile, its rows (within 2 of the trace or where the profile reaches 10% of its peak) and its
     protected rows (also where its F356W surface profile, the same for both modules, reaches SURFACE_PROTECT of its
     peak)."""
-    prof = np.abs(np.asarray(inp["tgp"][0](ROWS - TRACE), float))
-    rows = (np.abs(ROWS - TRACE) <= 2) | (prof >= 0.1 * prof.max())
-    sprof = scene.line_image(inp["ST"], inp["ST"].CD, ALLCOLS, float(TRACE), NCOL / 2.0, inp["T"]["module"] == "B",
+    prof = np.abs(np.asarray(inp["tgp"][0](np.arange(inst.NROW) - inst.TRACE_ROW), float))
+    rows = (np.abs(np.arange(inst.NROW) - inst.TRACE_ROW) <= 2) | (prof >= 0.1 * prof.max())
+    sprof = scene.line_image(inp["ST"], inp["ST"].CD, np.arange(inst.NCOL), float(inst.TRACE_ROW), inst.NCOL / 2.0,
+                             inp["T"]["module"] == "B",
                              1.2, shear=0.0).sum(1)
     return prof, rows, rows | (sprof >= SURFACE_PROTECT * sprof.max())
 
@@ -124,9 +125,10 @@ def neighbour_copies(s, xcen, mirror, wA):
     """The copies of neighbour s's line that a feature at column xcen can be, in a 2D of module B only (mirror) or with
     per-column module-A share wA (None for one module): (spec, column offset e = feature column minus the neighbour's
     own column, row offset, label); with a trace model, e and the row offset of each copy at xcen."""
-    k = int(np.clip(round(xcen), 0, NCOL - 1))
+    k = int(np.clip(round(xcen), 0, inst.NCOL - 1))
     if s.copies is not None:
-        return [(((m == "B", None),), xcen - float(np.interp(xcen, ALLCOLS, cn)), float(np.interp(xcen, ALLCOLS, dr)),
+        allcols = np.arange(inst.NCOL)
+        return [(((m == "B", None),), xcen - float(np.interp(xcen, allcols, cn)), float(np.interp(xcen, allcols, dr)),
                  "" if wA is None else f" [module-{m} copy]") for m, cn, dr, _ in s.copies
                 if wA is None or (wA[k] > 0 if m == "A" else wA[k] < 1)]
     if wA is None:
@@ -183,7 +185,8 @@ def clean_object(t, inp, L):
 
     def line_image(stamp, row0, par, xcen, spec):
         """The fitted line image over the whole 2D (never truncated)."""
-        return scene.shift_bilinear(draw(stamp, ST.CD, ALLCOLS, row0, xcen, spec, par[0], par[1]), par[2], par[3])
+        image = draw(stamp, ST.CD, np.arange(inst.NCOL), row0, xcen, spec, par[0], par[1])
+        return scene.shift_bilinear(image, par[2], par[3])
 
     # 1. features
     sm = ndimage.uniform_filter(np.where(valid, S, 0.0), 3)
@@ -211,12 +214,12 @@ def clean_object(t, inp, L):
                                    if cont_ratio < CONT_FRAC else f"continuum structure: {ncols} columns long")))
             continue
         # 2. fit window, per-row background, fit pixels
-        cols = np.arange(max(cc.min() - 8, 0), min(cc.max() + 8, NCOL - 1) + 1)
+        cols = np.arange(max(cc.min() - 8, 0), min(cc.max() + 8, inst.NCOL - 1) + 1)
         fpw = fp[:, cols]
         use = ndimage.binary_dilation(fpw, iterations=MARGIN) & valid[:, cols]
         Dw = L[:, cols].copy()
         bg = np.array([np.median(Dw[r, ~fpw[r] & valid[r, cols]]) if np.sum(~fpw[r] & valid[r, cols]) >= 5 else 0.0
-                       for r in range(NROW)])
+                       for r in range(inst.NROW)])
         D, w = (Dw - bg[:, None]) * use, w_all[:, cols] * use
         chi_bg = float(np.sum(w * D * D))
         xc = float(np.sum(np.clip(S[:, cols] * fpw, 0, None) * cols[None, :])
@@ -229,7 +232,7 @@ def clean_object(t, inp, L):
             x, rn = nnls(Am, D[fitpix] * np.sqrt(w[fitpix]))
             return float(rn ** 2), x
 
-        T_bases = bases(ST, ST.CD, cols, float(TRACE), xc, T_SPEC)
+        T_bases = bases(ST, ST.CD, cols, float(inst.TRACE_ROW), xc, T_SPEC)
         bT = fit_shape(T_bases, D, w, use)
         # each neighbour's best copy and shape; it counts only if most of its line image falls in the fit
         cands = []
@@ -238,7 +241,7 @@ def clean_object(t, inp, L):
             for spec, e, dy, tag in neighbour_copies(s, xc, mirror, wA):
                 if not (s.cov[0] - 3 <= xc - e <= s.cov[1] + 3):      # its spectrum must cover the feature
                     continue
-                row0 = float(TRACE + dy)
+                row0 = float(inst.TRACE_ROW + dy)
                 bs = bases(s.stamp, ST.CD, cols, row0, xc, spec)
                 b = fit_shape(bs, D, w, use) if bs else None
                 if b is None or np.sum(np.clip(b[2], 0, None)) < IN_WINDOW_FRAC * np.sum(
@@ -346,7 +349,7 @@ def clean_object(t, inp, L):
                                     lam=SURFACE[2])
     tr = np.flatnonzero(prot_rows)
     lo, hi = tr.min(), tr.max()
-    ref = np.r_[max(lo - 3, 0):lo, hi + 1:min(hi + 4, NROW)]
+    ref = np.r_[max(lo - 3, 0):lo, hi + 1:min(hi + 4, inst.NROW)]
     gap = np.arange(lo, hi + 1)
     two_sided = bool((ref < lo).any() and (ref > hi).any())
     if prot_rows.all():                                       # the target fills the cutout: no surface

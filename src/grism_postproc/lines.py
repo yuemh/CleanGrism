@@ -49,9 +49,8 @@ import numpy as np
 import pandas as pd
 
 from . import config, finder, images, memory, scene
-from .instrument import DWAVE_A, TRACE_ROWS, WAVE0_A
+from . import instrument as inst
 
-GRID = (WAVE0_A, DWAVE_A)   # A: wavelength of column 0 and step, exact (integer columns stay exact)
 EW_MIN = 5.0              # A: smallest observed equivalent width of a selected line
 EW_HALF = 15              # columns around a line for its continuum level (+-3 excluded)
 MAX_ANCHORS = 5           # selected lines tested as anchors per object
@@ -77,7 +76,7 @@ REST_HA = 6564.61         # A: H-alpha (vacuum)
 
 def column(wavelength):
     """Fractional column of an observed wavelength (A)."""
-    return (wavelength - GRID[0]) / GRID[1]
+    return (wavelength - (inst.WAVE0_A, inst.DWAVE_A)[0]) / (inst.WAVE0_A, inst.DWAVE_A)[1]
 
 
 def fit_set(L, w, T, c, xs):
@@ -151,12 +150,12 @@ def o3_copy(dn, var, rows, x5, x4):
 def line_evidence(d, w, M, share_b, q, decision, copy):
     """Refined centre, line-set fits, copy test (copy: the image with NaN where invalid, pixel variances, light rows)
     and class of one selected line used as an anchor."""
-    T, c = finder.template(M, share_b, q["shape"], q["fwhm_kms"], finder.STEP_A)
+    T, c = finder.template(M, share_b, q["shape"], q["fwhm_kms"], finder.step_a())
     scale = q["snr"] / q["cal"]
     shifts = np.arange(-1.0, 1.01, 0.1)
     fitted = [fit_set(d, w, T, c, [q["column"] + s]) for s in shifts]
     x_a = q["column"] + shifts[int(np.nanargmax([amp[0] / err[0] for amp, err in fitted]))]
-    lam = GRID[0] + GRID[1] * x_a
+    lam = (inst.WAVE0_A, inst.DWAVE_A)[0] + (inst.WAVE0_A, inst.DWAVE_A)[1] * x_a
     out = dict(column=q["column"], anchor_column=round(float(x_a), 2), anchor_a=round(lam, 1), cal=q["cal"],
                shape=q["shape"], fwhm_kms=q["fwhm_kms"], ew_obs_a=q["ew_obs_a"], decision=decision)
     ev = {}
@@ -203,11 +202,11 @@ def classify_object(job):
             (w * prof[:, None] ** 2).sum(0), 1e-30)
         cols = np.arange(L.shape[1])
         for q in lines:
-            T, c = finder.template(M, share_b, q["shape"], q["fwhm_kms"], finder.STEP_A)
+            T, c = finder.template(M, share_b, q["shape"], q["fwhm_kms"], finder.step_a())
             amp = fit_set(d, w, T, c, [float(q["column"])])[0][0]
             near = (np.abs(cols - q["column"]) <= EW_HALF) & (np.abs(cols - q["column"]) > 3)
             level = float(np.median(cont[near]))
-            q["ew_obs_a"] = GRID[1] * amp / level if level > 0 else np.nan
+            q["ew_obs_a"] = (inst.WAVE0_A, inst.DWAVE_A)[1] * amp / level if level > 0 else np.nan
         sel = sorted([q for q in lines if not q["ew_obs_a"] < EW_MIN], key=lambda q: -q["cal"])[:MAX_ANCHORS]
         out = {"id": t, "n_selected": len(sel), "n_low_ew": len(lines) - len(sel)}
         if not sel:
@@ -217,7 +216,7 @@ def classify_object(job):
             with np.load(clean) as z:
                 decision = z["decision"]
         ev = [line_evidence(d, w, M, share_b, q,
-                            int(decision[TRACE_ROWS, max(q["column"] - 2, 0):q["column"] + 3].max()), copy)
+                            int(decision[inst.TRACE_ROWS, max(q["column"] - 2, 0):q["column"] + 3].max()), copy)
               for q in sel]
         own = [e for e in ev if e["cls"] != "neighbour"]
         found = ([e for name in PRIORITY for e in own if e["cls"] == name] + own + ev)[0]

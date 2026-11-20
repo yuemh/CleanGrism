@@ -52,7 +52,7 @@ from scipy.special import gammaincc
 
 from . import config
 from .bands import bspline_basis
-from .instrument import CUT_PER_GRISM, DWAVE, GRISM_PIX, NCOL, NROW, TRACE_ROW, WAVE0
+from . import instrument as inst
 
 STAR_MAG = 16.0                      # stars that may leave streaks (detection-band AB magnitude); removed if detected
 MAX_DY = 300.0                       # farthest star across the dispersion (rows)
@@ -77,8 +77,6 @@ PENALTY = 1.0                        # first-difference penalty along lines, rel
 CLIP = 5.0                           # clipping pass of the fit (sigma)
 TIE = 0.3                            # periodic tie between lines one period apart, relative to the data's information
 CENTRE = 450.0                       # the fan coordinate is the row a line has at this column
-ROWS = np.arange(NROW)
-TRACE = TRACE_ROW
 
 
 def stars(t):
@@ -90,7 +88,8 @@ def stars(t):
 
 def star_fans(dx, dy, module):
     """(c0, r0) of the fans of a star at (dx, dy) grism pixels from an object observed in module A, B or both."""
-    return [((dx if m == "A" else -dx) - WAVE0 / DWAVE, TRACE + dy) for m in {"mixed": "AB"}.get(module, module)]
+    return [((dx if m == "A" else -dx) - inst.WAVE0 / inst.DWAVE, inst.TRACE_ROW + dy)
+            for m in {"mixed": "AB"}.get(module, module)]
 
 
 def fan_points(t, module):
@@ -98,7 +97,7 @@ def fan_points(t, module):
     observed."""
     (me, field_stars), out = stars(t), []
     for s, st in field_stars.iterrows():
-        dx, dy = (st.x - me.x) / CUT_PER_GRISM, (st.y - me.y) / CUT_PER_GRISM
+        dx, dy = (st.x - me.x) / inst.CUT_PER_GRISM, (st.y - me.y) / inst.CUT_PER_GRISM
         if s != t and abs(dy) <= MAX_DY and abs(dx) <= MAX_DX:
             out += star_fans(dx, dy, module)
     return out
@@ -108,18 +107,19 @@ def star_rows(t):
     """Apex rows (15 + dY) of every catalogue star in object t's field."""
     me, field_stars = stars(t)
     near = field_stars[field_stars.index != t]
-    return list(TRACE + (near.y - me.y) / CUT_PER_GRISM)
+    return list(inst.TRACE_ROW + (near.y - me.y) / inst.CUT_PER_GRISM)
 
 
 def left_out_rows(sources, protected):
     """Rows the test and the fit leave out: the span of the target's protected rows and the rows of bright neighbours
     (sources of scene.load)."""
     lo, hi = np.flatnonzero(protected)[[0, -1]]
-    rows = (ROWS >= lo) & (ROWS <= hi)
+    rows = (np.arange(inst.NROW) >= lo) & (np.arange(inst.NROW) <= hi)
     for s in sources:
         if float(s.cont_snr) > NEIGHBOUR_SNR:
             for dy, cov in s.row_offsets():          # its rows at the columns it covers (one row without a trace model)
-                rows |= np.abs(ROWS[:, None] - (TRACE + dy[cov])[None, :]).min(1) <= NEIGHBOUR_ROWS
+                near = np.abs(np.arange(inst.NROW)[:, None] - (inst.TRACE_ROW + dy[cov])[None, :]).min(1)
+                rows |= near <= NEIGHBOUR_ROWS
     return rows
 
 
@@ -163,7 +163,7 @@ def power(x, y, periods):
 
 def predicted_spacing(c0):
     """Wavelength / PITCH in rows, the wavelength being the star's at column CENTRE."""
-    return DWAVE * (CENTRE - c0) * 1e-6 / PITCH * 206264.8 / GRISM_PIX
+    return inst.DWAVE * (CENTRE - c0) * 1e-6 / PITCH * 206264.8 / inst.GRISM_PIX
 
 
 def searched_spacings(c0):
@@ -193,8 +193,9 @@ def null_rows(c0, r0, stars, cols):
     the star's, and far enough from every star apex row (stars, including r0) to smear its streaks over NULL_SMEAR
     spacings across the columns cols."""
     g = (CENTRE - cols) / (cols - c0)
-    d = abs(r0 - TRACE)
-    rows = TRACE - np.sign(r0 - TRACE) * np.arange(np.ceil(d / NULL_RANGE), np.floor(d * NULL_RANGE) + 1)
+    d = abs(r0 - inst.TRACE_ROW)
+    steps = np.arange(np.ceil(d / NULL_RANGE), np.floor(d * NULL_RANGE) + 1)
+    rows = inst.TRACE_ROW - np.sign(r0 - inst.TRACE_ROW) * steps
     gap = np.abs(rows[:, None] - np.asarray(stars + [r0])[None, :]) * (g.max() - g.min())
     return rows[(gap >= NULL_SMEAR * predicted_spacing(c0)).all(1)]
 
@@ -243,7 +244,7 @@ def periodic_tie(nl, period):
 def streak_model(img, w, fit, fans):
     """Model of the fans (c0, r0, P): a brightness per line along the columns, tied to the lines one period away
     (step 3), fitted to img on the pixels `fit`. Returns the model on all pixels and its number of parameters."""
-    Bx = bspline_basis(NCOL, KNOT)                                         # columns x splines
+    Bx = bspline_basis(inst.NCOL, KNOT)                                         # columns x splines
     nb = Bx.shape[1]
     kk = np.argsort(-Bx, axis=1)[:, :4]                                    # the (at most) 4 splines of each column
     bv = np.take_along_axis(Bx, kk, axis=1)

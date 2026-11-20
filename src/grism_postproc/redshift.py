@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from . import config, memory
-from .instrument import DWAVE_A, WAVE0_A
+from . import instrument as inst
 
 TOL = 3.0                 # columns between an observed line and a predicted one
 VETO, COMPATIBLE = 3.0, 2.0   # sigma: 4960 deficit that excludes [O III]; below which a single line is O3-compatible
@@ -71,7 +71,7 @@ def explain(x, z):
     """{LIST name: index of the object line it explains} at redshift z, for line columns x."""
     out, used = {}, set()
     for name, rest in LIST.items():
-        d = np.abs(x - (rest * (1 + z) - WAVE0_A) / DWAVE_A)
+        d = np.abs(x - (rest * (1 + z) - inst.WAVE0_A) / inst.DWAVE_A)
         k = int(np.argmin(d))
         if d[k] <= TOL and k not in used:
             out[name] = k
@@ -126,7 +126,7 @@ def classify_objects(L, forced=True, need3=(), shift=None):
         if shift is not None:
             g = g.copy()
             g.iloc[1:, g.columns.get_loc("wavelength_a")] *= shift
-            g.iloc[1:, g.columns.get_loc("column")] = (g.wavelength_a.iloc[1:] - WAVE0_A) / DWAVE_A
+            g.iloc[1:, g.columns.get_loc("column")] = (g.wavelength_a.iloc[1:] - inst.WAVE0_A) / inst.DWAVE_A
         sol = solve(g, forced, need3)
         b = g.iloc[0]
         if sol is not None:

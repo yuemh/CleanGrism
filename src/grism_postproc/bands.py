@@ -20,11 +20,9 @@ from __future__ import annotations
 import numpy as np
 from scipy.interpolate import BSpline
 
-from .instrument import NCOL, NROW, TRACE_ROW
+from . import instrument as inst
 
 MAGLIM, MIN_CONT_SNR, MAX_SOURCES = 25.0, 3.0, 5   # neighbours whose continuum is modelled (step 1)
-ROWS = np.arange(NROW)
-TRACE = TRACE_ROW
 
 
 def source_basis(sources, mags):
@@ -38,7 +36,8 @@ def source_basis(sources, mags):
             continue
         copies = []
         for dy, cov in s.row_offsets():
-            P = np.clip(np.asarray(s.prof[0](ROWS[:, None] - (TRACE + dy)[None, :]), float), 0, None)
+            rows = np.arange(inst.NROW)[:, None]
+            P = np.clip(np.asarray(s.prof[0](rows - (inst.TRACE_ROW + dy)[None, :]), float), 0, None)
             peak = P.max(0)
             cov = np.asarray(cov, bool) & (peak > 0)
             if cov.any():
@@ -62,7 +61,7 @@ def neighbour_continuum_joint(C, w, valid, prof_target, basis):
             d1 = np.gradient(P, axis=0)
             comps.append((cov, [P, d1, np.gradient(d1, axis=0)]))
     CT = np.zeros_like(C)
-    for c in range(NCOL):
+    for c in range(inst.NCOL):
         ww = np.where(valid[:, c], w[:, c], 0.0)
         if (ww > 0).sum() < 8:
             continue
@@ -120,7 +119,7 @@ def band_model_simple(L, w, valid, exclude, B, tdom, target_rows, sigma=3.0, min
         info = np.where(usable, (Wt * B ** 2).sum(0), 0.0)
         pooled = np.convolve(info, ker, mode="same") - info
         has = (info_all > 0) & (pooled >= min_info * info_all)
-        s = np.zeros((NCOL, 3)); Vs = np.zeros((NCOL, 3, 3))
+        s = np.zeros((inst.NCOL, 3)); Vs = np.zeros((inst.NCOL, 3, 3))
         for c in np.flatnonzero(has):
             if np.linalg.cond(As[c]) < 1e10:
                 Vs[c] = np.linalg.inv(As[c]); s[c] = Vs[c] @ bs[c]
@@ -130,17 +129,17 @@ def band_model_simple(L, w, valid, exclude, B, tdom, target_rows, sigma=3.0, min
 
     A, b, s, Vs, has = solve_all(W)
     # one clipping pass against each column's own fit, at clip x the column's robust scatter (at least clip sigma)
-    p0 = np.zeros((NCOL, 3))
+    p0 = np.zeros((inst.NCOL, 3))
     for c in np.flatnonzero(usable):
         if np.linalg.cond(A[c]) < 1e10:
             p0[c] = np.linalg.solve(A[c], b[c])
     r = (L - np.einsum("krc,ck->rc", X, p0)) * sw
     scale = np.array([1.4826 * np.median(np.abs(r[W[:, c] > 0, c])) if (W[:, c] > 0).any() else 0.0
-                      for c in range(NCOL)])
+                      for c in range(inst.NCOL)])
     W = np.where((W > 0) & (np.abs(r) > clip * np.maximum(1.0, scale)[None, :]), 0.0, W)
     A, b, s, Vs, has = solve_all(W)
     amounts = s.copy()
-    own = np.zeros(NCOL, bool)
+    own = np.zeros(inst.NCOL, bool)
     for c in np.flatnonzero(has & usable):
         if np.linalg.cond(A[c]) >= 1e10:
             continue
@@ -150,7 +149,7 @@ def band_model_simple(L, w, valid, exclude, B, tdom, target_rows, sigma=3.0, min
     fade = np.clip((np.abs(B) * sw - taper[0]) / (taper[1] - taper[0]), 0.0, 1.0)
     model = np.einsum("krc,ck->rc", X, amounts) * has[None, :] * fade * ~tdom * ~rows[:, None]
     model = np.where(valid, model, 0.0)
-    rejected = np.zeros(NCOL, bool)
+    rejected = np.zeros(inst.NCOL, bool)
     if never_worse:
         def rho(x):
             a = np.abs(x)
@@ -221,7 +220,7 @@ def smooth_surface_2d(img, w, valid, exclude, kx=40, ky=6, lam=1.0, clip=5.0):
     weights w on valid pixels outside `exclude`, with a second-difference penalty along both axes (strength lam
     relative to the data information) so masked gaps stay smooth, and one 5-sigma clipping pass. Returns the surface and
     the number of fitted parameters."""
-    By, Bx = bspline_basis(NROW, ky), bspline_basis(NCOL, kx)
+    By, Bx = bspline_basis(inst.NROW, ky), bspline_basis(inst.NCOL, kx)
     ny, nx = By.shape[1], Bx.shape[1]
     W = np.where(valid & ~exclude, w, 0.0)
     sw = np.sqrt(np.where(valid, w, 0.0))
@@ -236,7 +235,7 @@ def smooth_surface_2d(img, w, valid, exclude, kx=40, ky=6, lam=1.0, clip=5.0):
         P = np.kron(Dy.T @ Dy, np.eye(nx)) + np.kron(np.eye(ny), Dx.T @ Dx)
         scale = np.trace(A) / A.shape[0]
         if not scale > 0:
-            return np.zeros((NROW, NCOL))
+            return np.zeros((inst.NROW, inst.NCOL))
         M = A + lam * scale * P + 1e-9 * scale * np.eye(A.shape[0])
         try:
             theta = np.linalg.solve(M, b)

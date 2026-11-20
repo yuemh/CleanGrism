@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from astropy.table import Table
 
-from . import trace_models
+from . import instrument, trace_models
 
 COLUMNS = {   # pipeline name: (meaning, default column name, required)
     "id": ("unique integer object identifier", "object_row", True),
@@ -54,6 +54,11 @@ def load(path):
     cfg.setdefault("ranker", {}).setdefault("catalogue_features", [])
     cfg["ranker"].setdefault("fold", "")
     cfg.setdefault("catalogue", {}).setdefault("copy_columns", [])
+    inst = cfg.setdefault("instrument", {})
+    inst.setdefault("name", instrument.DEFAULT)
+    if inst.get("response"):                       # a response file given here is relative to the configuration
+        inst["response"] = str((base / inst["response"]).resolve())
+    instrument.use(inst["name"], **{k.upper(): v for k, v in inst.items() if k != "name"})
     trace = cfg.setdefault("trace", {})
     if trace.get("model"):
         if trace["model"] not in trace_models.MODELS:
@@ -61,6 +66,11 @@ def load(path):
         trace["calibration"] = str((base / trace.get("calibration", "")).resolve())
         if not Path(trace["calibration"]).is_dir():
             raise ValueError(f"{path}: [trace] calibration folder {trace['calibration']} does not exist")
+    streaks = cfg.setdefault("streaks", {})
+    streaks.setdefault("model", "jwst_fans")
+    streaks.setdefault("options", {})
+    from . import streak_models                    # imported here: streak_models imports this module
+    streak_models.resolve(streaks["model"])        # an unknown model stops the run now, not object by object
     cfg.setdefault("output_columns", {})
     cfg.setdefault("run", {}).setdefault("max_memory_gb", 0)       # 0: half of the memory the run may use (memory.py)
     cfg["path"] = str(path)

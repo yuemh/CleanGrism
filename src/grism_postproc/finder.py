@@ -60,12 +60,10 @@ import pandas as pd
 from scipy import ndimage, signal
 
 from . import config, images, memory
-from .instrument import C_KMS, DWAVE, TRACE_ROWS
+from . import instrument as inst
 
 FWHMS = (0.0, 300.0, 1000.0)      # km/s: velocity FWHMs of the scan's line images
 SHAPES = ("galaxy", "compact")    # line image shapes (step 1)
-LSF = 0.95                        # columns: Gaussian sigma of the grism line spread function (compact shape)
-LAMBDA_C = 3.55e4                 # A: wavelength at which a velocity width is converted to columns
 MARGIN = 5                        # columns of background beyond a line image's edges
 SNR_MIN = 3.0                     # formal S/N of recorded candidates
 MIN_SEP = 15                      # columns between candidates (one line seen by both shapes counts once)
@@ -84,16 +82,20 @@ DIP_WIDTH = 3.0                   # columns: smallest width of a dipole's negati
 N_MAX = 10                        # candidates with cal > CAL_MIN in a band-like spectrum
 CONT_HALF = 20                    # columns: half-width of the continuum-brightness window
 COVER_MIN = 0.99                  # share of the line image's light on columns with data (coverage test)
-STEP_A = DWAVE * 1e4              # A per column
+
+
+def step_a():
+    """A per column of the 2D grid."""
+    return inst.DWAVE * 1e4
 
 
 def template(M, share_b, shape, fwhm, dl):
     """Line image for one shape and velocity width (step 1), unit sum; returns the kernel and its centre column."""
     img = (1.0 - share_b) * M + share_b * M[:, ::-1]
-    sig = fwhm / C_KMS * LAMBDA_C / (2.354820045 * dl)
+    sig = fwhm / inst.C_KMS * inst.LAMBDA_C / (2.354820045 * dl)
     if shape == "compact":
         img = np.pad(img.sum(1, keepdims=True), ((0, 0), (img.shape[1] // 2, img.shape[1] // 2)))
-        sig = np.hypot(sig, LSF)
+        sig = np.hypot(sig, inst.LSF)
     pad = int(np.ceil(3 * sig)) + 1
     img = np.pad(img, ((0, 0), (pad, pad)))
     if sig > 0:
@@ -144,7 +146,7 @@ def curves(L, W, M, share_b):
     out = []
     for shape in SHAPES:
         for fwhm in FWHMS:
-            T, c = template(M, share_b, shape, fwhm, STEP_A)
+            T, c = template(M, share_b, shape, fwhm, step_a())
             k = (np.arange(T.shape[1]) - c)[None, :]
             sums = {"Td": correlate(w * d, T, c), "TT": correlate(w, T * T, c), "T1": correlate(w, T, c),
                     "Tk": correlate(w, T * k, c)}
@@ -237,7 +239,7 @@ def candidates(L, W, M, share_b, wave, scale, cont):
             chosen.append(int(i))
     cols, data, shifts, out = np.arange(L.shape[1]), w.sum(0) > 0, np.arange(-ROWS, ROWS + 1), []
     offsets = np.arange(-NEAR[0], NEAR[0] + 1, NEAR[1])
-    fit = {shape: [template(M, share_b, shape, v, STEP_A) for v in FIT_KMS] for shape in SHAPES}
+    fit = {shape: [template(M, share_b, shape, v, step_a()) for v in FIT_KMS] for shape in SHAPES}
     centre = M.shape[0] // 2                                  # row of the object in its line image
     for i in chosen:
         shape, fwhm, T, c, curve, sums = per[best_i[i]]
@@ -288,7 +290,7 @@ def continuum(S, W):
     """Continuum brightness per column: median S/N per pixel of SPEC2D on the trace rows within +-CONT_HALF columns."""
     with warnings.catch_warnings():                                  # columns without data give NaN
         warnings.simplefilter("ignore", RuntimeWarning)
-        trace = np.nanmedian(np.where(W > 0, S * np.sqrt(np.clip(W, 0, None)), np.nan)[TRACE_ROWS], 0)
+        trace = np.nanmedian(np.where(W > 0, S * np.sqrt(np.clip(W, 0, None)), np.nan)[inst.TRACE_ROWS], 0)
         return np.array([np.nanmedian(trace[max(i - CONT_HALF, 0):i + CONT_HALF + 1]) for i in range(len(trace))])
 
 

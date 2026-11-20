@@ -46,7 +46,7 @@ import numpy as np
 import pandas as pd
 
 from . import clean, config, memory
-from .instrument import DWAVE_A, NCOL, NROW, TRACE_ROW, WAVE0_A
+from . import instrument as inst
 
 HALF_FIT = 8              # columns on each side of the line that are fitted
 BG = (10, 30)             # columns: inner and outer distance of the per-row background
@@ -102,21 +102,21 @@ def fit_frame(job):
         out = []
         for p, xf, cl in jobs:
             x0 = int(round(xf))
-            cols = np.arange(max(x0 - HALF_FIT - 4, 0), min(x0 + HALF_FIT + 4, NCOL - 1) + 1)
+            cols = np.arange(max(x0 - HALF_FIT - 4, 0), min(x0 + HALF_FIT + 4, inst.NCOL - 1) + 1)
             side = np.r_[np.arange(x0 - BG[1], x0 - BG[0] + 1), np.arange(x0 + BG[0], x0 + BG[1] + 1)]
-            side = side[(side >= 0) & (side < NCOL)]
+            side = side[(side >= 0) & (side < inst.NCOL)]
             bg = np.array([np.median(L[r, side][valid[r, side]]) if valid[r, side].sum() >= 5 else 0.0
-                           for r in range(NROW)])
+                           for r in range(inst.NROW)])
             opts = {}                                 # claimant -> [(stamp, row, spec)]: its copies covering the line
             for c in cl:
                 if c == f:
-                    opts[c] = [(ST, float(TRACE_ROW), T_SPEC)]
+                    opts[c] = [(ST, float(inst.TRACE_ROW), T_SPEC)]
                 elif c in src:
                     s = src[c]
-                    opts[c] = [(s.stamp, float(TRACE_ROW + dy), spec)
+                    opts[c] = [(s.stamp, float(inst.TRACE_ROW + dy), spec)
                                for spec, e, dy, _ in clean.neighbour_copies(s, xf, mirror, wA)
                                if s.cov[0] - 3 <= xf - e <= s.cov[1] + 3]
-            rows = np.zeros(NROW, bool)
+            rows = np.zeros(inst.NROW, bool)
             for ops in opts.values():
                 for stamp, row0, spec in ops:
                     im = clean.draw(stamp, ST.CD, cols, row0, xf, spec, 1.2, 0.0).sum(1)
@@ -191,7 +191,7 @@ def systems(lines):
         for a in g[g.line_class.isin(list(SYSTEM))].sort_values("cal_snr", ascending=False).itertuples():
             if unit[a.line_id] != a.line_id:
                 continue
-            x = np.array([(w * (1 + a.z) - WAVE0_A) / DWAVE_A for w in SYSTEM[a.line_class]])
+            x = np.array([(w * (1 + a.z) - inst.WAVE0_A) / inst.DWAVE_A for w in SYSTEM[a.line_class]])
             for m in g.itertuples():
                 if m.line_id != a.line_id and unit[m.line_id] == m.line_id and np.abs(m.column - x).min() <= TOL:
                     unit[m.line_id] = a.line_id

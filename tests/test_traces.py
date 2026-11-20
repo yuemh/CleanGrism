@@ -6,7 +6,8 @@ import pytest
 
 from grism_postproc import bands, clean, config, trace_models, traces
 from grism_postproc.instrument import DWAVE, NCOL, TRACE_ROW, WAVE0
-from grism_postproc.scene import K_DISP_MODULE, Source
+from grism_postproc.instrument import K_DISP_MODULE
+from grism_postproc.scene import Source
 
 CURVE = 2e-6              # rows per detector pixel^2: curvature of the toy trace around the object's own position
 

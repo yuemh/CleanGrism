@@ -41,7 +41,7 @@ import pandas as pd
 from astropy.io import fits
 
 from . import config, memory, scene, traces
-from .instrument import DWAVE, EXT, NCOL, TRACE_ROW, WAVE0
+from . import instrument as inst
 
 DY_MAX = 8.0              # rows: largest row offset of a neighbour whose line can reach the target's trace
 HC, HR = 5, 3             # aperture half widths: columns around the line, rows around the object's own trace
@@ -55,19 +55,33 @@ PAIR_COLUMNS = ["line_id", "t", "u", "x_t", "x_u", "dy", "module", "f_t", "e_t",
 
 
 def response():
-    """{module: (wavelength um, relresponse)} of F356W GRISMR order 1 (data/grismr_response.csv)."""
-    r = pd.read_csv(files("grism_postproc") / "data/grismr_response.csv", comment="#", float_precision="round_trip")
-    return {m: (g.wavelength_um.to_numpy(), g.relresponse.to_numpy()) for m, g in r.groupby("module")}
+    """{module: (wavelength um, relresponse)} of the instrument's response file (instrument.RESPONSE: relative to the
+    package or absolute; NIRCam: F356W GRISMR order 1, data/grismr_response.csv); a module without its own curve
+    uses module A's."""
+    if not inst.RESPONSE:
+        raise ValueError(f"instrument {inst.NAME} has no response file: set [instrument] response")
+    path = Path(inst.RESPONSE)
+    r = pd.read_csv(path if path.is_absolute() else files("grism_postproc") / path, comment="#",
+                    float_precision="round_trip")
+    out = {m: (g.wavelength_um.to_numpy(), g.relresponse.to_numpy()) for m, g in r.groupby("module")}
+    return out | {m: out["A"] for m in "AB" if m not in out}
 
 
-RESP = response()
+_RESP = {}
+
+
+def resp():
+    """response(), read once per process and instrument."""
+    if inst.NAME not in _RESP:
+        _RESP[inst.NAME] = response()
+    return _RESP[inst.NAME]
 
 
 def frame(t):
     """LINE2D, WHT2D and per-column module-A share of object t's 2D."""
     path = config.OBJ.at[t, "spectrum_2d"]
     with fits.open(path, memmap=False) as h:
-        L, w = (np.asarray(h[EXT[e]].data, float) for e in ("line", "weight"))
+        L, w = (np.asarray(h[inst.EXT[e]].data, float) for e in ("line", "weight"))
     return L, w, scene.module_a_share(path)
 
 
@@ -91,8 +105,8 @@ def aperture(L, w, rows, x):
 def conv(share_a, x, copy=None):
     """Flux per unit count rate at column x of a 2D with module-A share share_a: all exposures (original) or only those
     of module copy (its share times its response)."""
-    lam = WAVE0 + DWAVE * x
-    rA, rB = (float(np.interp(lam, *RESP[m])) for m in "AB")
+    lam = inst.WAVE0 + inst.DWAVE * x
+    rA, rB = (float(np.interp(lam, *resp()[m])) for m in "AB")
     if copy is None:
         return share_a * rA + (1 - share_a) * rB
     return share_a * rA if copy == "A" else (1 - share_a) * rB
@@ -112,10 +126,10 @@ def job(args):
         tests = [(i, x, int(u), x + s * dx, dy, m) for i, x in lines for u, dx, dy in scene.neighbours(t, CD, DY_MAX)
                  if has_2d[u] for m, s, ok in (("A", -1, has_a), ("B", 1, has_b)) if ok]
     Lt, wt, at = frame(t)
-    rows = np.arange(TRACE_ROW - HR, TRACE_ROW + HR + 1)
+    rows = np.arange(inst.TRACE_ROW - HR, inst.TRACE_ROW + HR + 1)
     out, cache, bad = [], {}, []
     for line_id, x_t, u, x_u, dy, mod in tests:
-        if not 0 <= x_u < NCOL:
+        if not 0 <= x_u < inst.NCOL:
             continue
         if u not in cache:
             try:

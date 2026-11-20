@@ -36,31 +36,26 @@ from scipy import ndimage
 from skimage.segmentation import watershed
 
 from . import config
-from .instrument import CUT_PER_GRISM, DWAVE, EXT, IMAGE_HDU, K_DISP, NCOL, NROW, TRACE_ROW, TRACE_ROWS, WAVE0
+from .images import stats_modules
+from . import instrument as inst
 
-NEIGHBOUR_BOX = 0.02          # deg: neighbours searched within this offset in RA and Dec
-DY_MAX = 17.0                 # rows: farthest neighbour across the dispersion
 STATS_MARGIN = 4.0            # rows: neighbours searched this much farther when exposure tables give the geometry
 TRACE_MARGIN = 10.0           # rows: and when traces do (catalogue rows differ from trace rows by up to 7 rows)
-MAX_DX = 905.0                # columns: farthest neighbour along the dispersion (beyond, it misses the 2D)
-K_DISP_MODULE = {"A": 0.9764, "B": 0.9789}   # 2D columns per detector pixel of offset, per module
 MARKER_RADIUS = 3.0 / 3600    # deg: catalogued sources within this offset split the stamp's segment
 SAME_PX = 4.0                 # cutout pixels: markers this close to the object are the object itself
 FALLBACK_SIGMA = 1.7          # cutout pixels: Gaussian of an object undetected in its own cutout
-ROWS = np.arange(NROW, dtype=float)
-COLS = np.arange(NCOL, dtype=float)
 
 
 def read_product(path):
     """2D product: LINE2D, WHT2D, valid pixels, 1D continuum and inverse variance of the trace rows, covered columns
     (first, last; -1 without data) and module-A share."""
     with fits.open(path, memmap=False) as h:
-        L = h[EXT["line"]].data.astype(np.float64)
-        W = h[EXT["weight"]].data.astype(np.float64)
-        S = h[EXT["spec"]].data.astype(np.float64)
-        mods = np.array([str(m).strip() for m in h[EXT["stats"]].data["module"]])
+        L = h[inst.EXT["line"]].data.astype(np.float64)
+        W = h[inst.EXT["weight"]].data.astype(np.float64)
+        S = h[inst.EXT["spec"]].data.astype(np.float64)
+        mods = stats_modules(h[inst.EXT["stats"]].data)
     valid = np.isfinite(L) & np.isfinite(W) & (W > 0) & np.isfinite(S)
-    r = TRACE_ROWS
+    r = inst.TRACE_ROWS
     cont1d = np.where(valid[r], S[r] - L[r], 0.0).sum(0)
     var = np.where(valid[r], 1.0 / np.where(valid[r], W[r], 1.0), 0.0).sum(0)
     ok = (valid[r].sum(0) >= 3) & (var > 0)
@@ -74,9 +69,9 @@ def read_product(path):
 def read_stats(path):
     """Exposure names, modules and the source's detector position (x0, y0) in each exposure (STATS)."""
     with fits.open(path, memmap=False) as h:
-        st = h[EXT["stats"]].data
+        st = h[inst.EXT["stats"]].data
         return {"name": np.array([str(n).strip() for n in st["name"]]),
-                "module": np.array([str(m).strip() for m in st["module"]]),
+                "module": stats_modules(st),
                 "x0": np.asarray(st["x0"], float), "y0": np.asarray(st["y0"], float)}
 
 
@@ -87,22 +82,25 @@ def product_module(stats):
 
 
 def stats_offset(st_t, st_n):
-    """Mean detector offset (dX0, dY0) of a neighbour from the target over their shared exposures, or None."""
+    """Mean detector offset of a neighbour from the target over their shared exposures, along and across the
+    dispersion (dX0, dY0 for a grism dispersing along x), or None."""
     common, it, in_ = np.intersect1d(st_t["name"], st_n["name"], return_indices=True)
     if common.size == 0:
         return None
     dX = st_n["x0"][in_] - st_t["x0"][it]
     dY = st_n["y0"][in_] - st_t["y0"][it]
+    if inst.ALONG == "y":                         # the grism disperses along detector y: (along, across) = (dY, dX)
+        dX, dY = dY, dX
     return float(dX.mean()), float(dY.mean())
 
 
 def module_a_share(path):
     """Per column, the share of module-A exposures among the product's exposures covering it (STATS wave_0, wave_1)."""
     with fits.open(path, memmap=False) as h:
-        st = h[EXT["stats"]].data
-        isA = np.array([str(m).strip() == "A" for m in st["module"]])
+        st = h[inst.EXT["stats"]].data
+        isA = stats_modules(st) == "A"
         w0, w1 = np.asarray(st["wave_0"], float), np.asarray(st["wave_1"], float)
-    lam = WAVE0 + DWAVE * np.arange(NCOL)
+    lam = inst.WAVE0 + inst.DWAVE * np.arange(inst.NCOL)
     cov = (lam[None, :] >= w0[:, None] - 1e-6) & (lam[None, :] <= w1[:, None] + 1e-6)
     n = cov.sum(0)
     return np.where(n > 0, cov[isA].sum(0) / np.maximum(n, 1), isA.mean())
@@ -113,8 +111,8 @@ class Stamp:
 
     def __init__(self, path, ra, dec, others_ra=(), others_dec=(), same_px=SAME_PX):
         with fits.open(path, memmap=False) as h:
-            img = h[IMAGE_HDU].data.astype(np.float64)
-            hdr = h[IMAGE_HDU].header
+            img = h[inst.IMAGE_HDU].data.astype(np.float64)
+            hdr = h[inst.IMAGE_HDU].header
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", FITSFixedWarning)        # header fixes reported by astropy
             w = WCS(hdr)
@@ -180,7 +178,7 @@ class Stamp:
             self.extent = 3.0
         else:
             wv = self.img[yy, xx]
-            r = np.hypot(xx - self.x0, yy - self.y0) / CUT_PER_GRISM
+            r = np.hypot(xx - self.x0, yy - self.y0) / inst.CUT_PER_GRISM
             o = np.argsort(r)
             c = np.cumsum(wv[o]) / wv.sum()
             self.extent = float(r[o][min(int(np.searchsorted(c, 0.995)), len(o) - 1)])
@@ -189,10 +187,10 @@ class Stamp:
         """The stamp on the 2D pixels (rows rr, columns cc) of a target with cutout matrix CDt, centred at (r0, c0);
         mirrored along the dispersion for module B."""
         dcol = (cc - c0) * (-1.0 if mirror else 1.0)
-        sky = CDt @ np.vstack([(dcol * CUT_PER_GRISM).ravel(), ((rr - r0) * CUT_PER_GRISM).ravel()])
+        sky = CDt @ np.vstack([(dcol * inst.CUT_PER_GRISM).ravel(), ((rr - r0) * inst.CUT_PER_GRISM).ravel()])
         npx = np.linalg.solve(self.CD, sky)
         v = ndimage.map_coordinates(self.img, [self.y0 + npx[1], self.x0 + npx[0]], order=1, cval=0.0)
-        return v.reshape(rr.shape) * CUT_PER_GRISM ** 2
+        return v.reshape(rr.shape) * inst.CUT_PER_GRISM ** 2
 
 
 def profile_funcs(stamp, CD):
@@ -215,7 +213,7 @@ def line_image(stamp, CDt, cols, r0, c0, mirror, sig, shear=0.0):
     """A stamp drawn as an emission line on the 2D (all rows, columns cols) at (r0, c0): mirrored for module B,
     broadened by sig columns (Gaussian sigma), sheared by shear columns per row (velocity gradients). The drawn block
     covers the stamp's 99.5% light radius."""
-    out = np.zeros((NROW, len(cols)))
+    out = np.zeros((inst.NROW, len(cols)))
     if len(cols) == 0 or not np.isfinite(c0):
         return out
     ext = stamp.extent
@@ -225,7 +223,7 @@ def line_image(stamp, CDt, cols, r0, c0, mirror, sig, shear=0.0):
     if hi < lo:
         return out
     blk = np.arange(lo, hi + 1)
-    rr, cc = np.meshgrid(ROWS, blk.astype(float), indexing="ij")
+    rr, cc = np.meshgrid(np.arange(inst.NROW, dtype=float), blk.astype(float), indexing="ij")
     t = stamp.render(CDt, rr, cc - shear * (rr - r0), r0, c0, mirror)
     if sig > 0.3:
         t = ndimage.gaussian_filter1d(t, sig, axis=1, mode="constant")
@@ -257,7 +255,7 @@ def shift_bilinear(X, sr, sc):
 def pixel_scale(L, W, valid):
     """Robust scatter of the off-trace pixel S/N (|S/N| < 4), clipped to 0.5-3: WHT2D's noise scale for this 2D."""
     S = np.where(valid, np.nan_to_num(L) * np.sqrt(np.where(valid, W, 0.0)), np.nan)
-    S[np.abs(np.arange(NROW) - TRACE_ROW) <= 3] = np.nan
+    S[np.abs(np.arange(inst.NROW) - inst.TRACE_ROW) <= 3] = np.nan
     v = S[np.isfinite(S) & (np.abs(S) < 4)]
     if v.size < 1000:
         return 1.0
@@ -268,7 +266,7 @@ def geometry(t):
     """(cutout pixel-scale matrix CD, has module-A exposures, has module-B exposures) of object t."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FITSFixedWarning)            # header fixes reported by astropy
-        CD = WCS(fits.getheader(config.OBJ.at[t, "image"], IMAGE_HDU)).pixel_scale_matrix
+        CD = WCS(fits.getheader(config.OBJ.at[t, "image"], inst.IMAGE_HDU)).pixel_scale_matrix
     mods = set(read_stats(config.OBJ.at[t, "spectrum_2d"])["module"].tolist())
     return CD, "A" in mods, "B" in mods
 
@@ -280,10 +278,10 @@ def neighbours(t, CD, max_dy):
     f = o[o.field == o.at[t, "field"]]
     cosd = np.cos(np.radians(o.at[t, "dec"]))
     xi, eta = (f.ra.to_numpy() - o.at[t, "ra"]) * cosd, f.dec.to_numpy() - o.at[t, "dec"]
-    near = (np.abs(xi) < NEIGHBOUR_BOX) & (np.abs(eta) < NEIGHBOUR_BOX) & (f.index.to_numpy() != t)
+    near = (np.abs(xi) < inst.NEIGHBOUR_BOX) & (np.abs(eta) < inst.NEIGHBOUR_BOX) & (f.index.to_numpy() != t)
     dp = np.linalg.solve(CD, np.vstack([xi[near], eta[near]]))
-    dy, dx = dp[1] / CUT_PER_GRISM, K_DISP * dp[0] / CUT_PER_GRISM
-    k = (np.abs(dy) <= max_dy) & (np.abs(dx) < MAX_DX)
+    dy, dx = dp[1] / inst.CUT_PER_GRISM, inst.K_DISP * dp[0] / inst.CUT_PER_GRISM
+    k = (np.abs(dy) <= max_dy) & (np.abs(dx) < inst.MAX_DX)
     return list(zip(f.index.to_numpy()[near][k], dx[k], dy[k]))
 
 
@@ -325,7 +323,7 @@ class Source:
     def row_offsets(self):
         """[(row offset at each target column, covered target columns)]: one per copy, or dy everywhere."""
         if self.copies is None:
-            return [(np.full(NCOL, self.dy), self.cols)]
+            return [(np.full(inst.NCOL, self.dy), self.cols)]
         return [(dr, cov) for _, _, dr, cov in self.copies]
 
 
@@ -344,7 +342,8 @@ def load(t, keep=None, copies=None):
     use_stats = copies is None and T["module"] in ("A", "B")
     share = {"A": T["wA"], "B": 1.0 - T["wA"]}
     srcs = []
-    for nr, dx, dy in neighbours(t, ST.CD, DY_MAX + (TRACE_MARGIN if copies else STATS_MARGIN if use_stats else 0.0)):
+    margin = TRACE_MARGIN if copies else STATS_MARGIN if use_stats else 0.0
+    for nr, dx, dy in neighbours(t, ST.CD, inst.DY_MAX + margin):
         if keep is not None and not keep(nr):
             continue
         npath = config.OBJ.at[nr, "spectrum_2d"]
@@ -353,8 +352,8 @@ def load(t, keep=None, copies=None):
         try:
             cp = None
             if copies:                               # module copies that come within DY_MAX rows somewhere
-                cp = [(m, cn, dr) for m, cn, dr in copies(t, nr, COLS)
-                      if share[m] > 0.05 and (np.abs(dr) <= DY_MAX).any()]
+                cp = [(m, cn, dr) for m, cn, dr in copies(t, nr, np.arange(inst.NCOL, dtype=float))
+                      if share[m] > 0.05 and (np.abs(dr) <= inst.DY_MAX).any()]
                 if not cp:
                     continue
             N = read_product(npath)
@@ -364,9 +363,9 @@ def load(t, keep=None, copies=None):
             print(f"{t}: neighbour {nr} left out ({type(exc).__name__}: {exc})", flush=True)
             continue
         lo, hi = N["cov"]
-        cols = np.zeros(NCOL, bool)
+        cols = np.zeros(inst.NCOL, bool)
         if cp is not None:                           # each copy covers the columns where its own column is covered
-            cp = [(m, cn, dr, (cn >= lo) & (cn <= hi) & (np.abs(dr) <= DY_MAX)) for m, cn, dr in cp]
+            cp = [(m, cn, dr, (cn >= lo) & (cn <= hi) & (np.abs(dr) <= inst.DY_MAX)) for m, cn, dr in cp]
             cp = [c for c in cp if c[3].any()]
             for c in cp:
                 cols |= c[3]
@@ -375,11 +374,11 @@ def load(t, keep=None, copies=None):
             if use_stats:
                 off = stats_offset(st_t, st_n)
                 if off is not None:
-                    dx, dy = K_DISP_MODULE[T["module"]] * off[0], off[1]
-            if abs(dy) > DY_MAX or abs(dx) >= MAX_DX:
+                    dx, dy = inst.K_DISP_MODULE[T["module"]] * off[0], off[1]
+            if abs(dy) > inst.DY_MAX or abs(dx) >= inst.MAX_DX:
                 continue
             for a, b, _, _ in spans(lo, hi, dx, T["wA"]):
-                a_, b_ = max(int(np.ceil(a)), 0), min(int(np.floor(b)), NCOL - 1)
+                a_, b_ = max(int(np.ceil(a)), 0), min(int(np.floor(b)), inst.NCOL - 1)
                 if b_ >= a_:
                     cols[a_:b_ + 1] = True
         if lo < 0 or not cols.any():

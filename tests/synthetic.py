@@ -21,7 +21,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from grism_postproc.instrument import CUT_PER_GRISM, CUTOUT_PIX, DWAVE, GRISM_PIX, K_DISP, NCOL, NROW, TRACE_ROW, WAVE0
-from grism_postproc.scene import K_DISP_MODULE
+from grism_postproc.instrument import K_DISP_MODULE
 
 Z = 6.0                                       # redshift of the emitter
 LINES = {5008.240: 80.0, 4960.295: 27.0, 4862.683: 16.0}   # A: rest wavelength and total counts

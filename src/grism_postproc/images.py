@@ -15,7 +15,14 @@ from astropy.io import fits
 from astropy.wcs import WCS, FITSFixedWarning
 from astropy.wcs.utils import proj_plane_pixel_scales
 
-from .instrument import EXT, GRISM_PIX, IMAGE_HDU, NROW
+from . import instrument as inst
+
+
+def stats_modules(st):
+    """Module of each exposure of a STATS table: its module column, or instrument.DEFAULT_MODULE without one."""
+    if "module" in st.names or inst.DEFAULT_MODULE is None:
+        return np.array([str(m).strip() for m in st["module"]])
+    return np.full(len(st), inst.DEFAULT_MODULE)
 
 LINE_KEYS = ("ra", "dec", "x", "y", "background", "bbox_xmin", "bbox_xmax", "bbox_ymin", "bbox_ymax")
 
@@ -23,16 +30,16 @@ LINE_KEYS = ("ra", "dec", "x", "y", "background", "bbox_xmin", "bbox_xmax", "bbo
 def spectrum(path):
     """SPEC2D, LINE2D and WHT2D of a 2D spectrum (float64), its header and the module of each exposure (STATS)."""
     with fits.open(path) as h:
-        S, L, W = (np.asarray(h[EXT[k]].data, dtype=float) for k in ("spec", "line", "weight"))
-        modules = np.array([str(m).strip() for m in h[EXT["stats"]].data["module"]])
-        header = h[EXT["line"]].header
+        S, L, W = (np.asarray(h[inst.EXT[k]].data, dtype=float) for k in ("spec", "line", "weight"))
+        modules = stats_modules(h[inst.EXT["stats"]].data)
+        header = h[inst.EXT["line"]].header
     return S, L, W, header, modules
 
 
 def image(path):
     """Detection-band image of a cutout (float64) and its header."""
     with fits.open(path) as h:
-        return np.asarray(h[IMAGE_HDU].data, dtype=float), h[IMAGE_HDU].header
+        return np.asarray(h[inst.IMAGE_HDU].data, dtype=float), h[inst.IMAGE_HDU].header
 
 
 def line_image(row, data, header):
@@ -50,7 +57,7 @@ def line_image(row, data, header):
     X, Y = c["x"] + (x - xc), c["y"] + (y - yc)                              # mosaic pixel of each cutout pixel
     box = (X >= c["bbox_xmin"]) & (X < c["bbox_xmax"]) & (Y >= c["bbox_ymin"]) & (Y < c["bbox_ymax"])
     light = np.where(box & np.isfinite(data), np.maximum(data - c["background"], 0.0), 0.0)
-    out = (np.arange(NROW + 1) - 0.5 - (NROW - 1) / 2) * GRISM_PIX           # grism pixel edges (arcsec)
+    out = (np.arange(inst.NROW + 1) - 0.5 - (inst.NROW - 1) / 2) * inst.GRISM_PIX           # grism pixel edges (arcsec)
 
     def overlap(e):
         """Overlap length of each grism pixel (rows) with each input pixel of edges e (columns)."""
